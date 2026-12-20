@@ -46,54 +46,108 @@ local function render(value,indent)
     table.insert(lines,indent.."}")
     return table.concat(lines,"\n")
 end
-local function source(rows) return "return "..render(rows,"").."\n" end
+-- Each table has a fixed shape. A trailing ? marks optional fields.
+local shapes = {
+    rows = { [1]="record" },
+    record = {id="string",time="string",user="string",userId="number",agent="string",model="string",
+        title="string",request="request",changes="changes",decision="string?",notes="string?",verify="verify",audit="audit"},
+    request = {[1]="string"},
+    changes = {[1]="change"},
+    change = {path="string",target="string?",detail="string"},
+    verify = {status="string",detail="string"},
+    audit = {status="string",summary="string?",user="string?",userId="number?",time="string?",agent="string?",model="string?"},
+}
+local statuses = {
+    verify = {passed=true,partial=true,untested=true,failed=true},
+    audit = {passed=true,pending=true,failed=true},
+}
 local function parse(raw,day)
-    local errorText = "Invalid changelog "..day.."; refusing to overwrite"
-    local stack,rows = {},{}
-    raw = raw:gsub("\r\n","\n")
-    for line in raw:gmatch("[^\n]+") do
-        if line == "return {" then
-            table.insert(stack,rows)
-        elseif line:match("^%s*},?$") then
-            assert(#stack>0,errorText)
+    local rows,index,stack = {},{},{}
+    local doc = {lines={},audits={},newline=raw:match("\r?\n") or "\n"}
+    local function fail(n,path,why)
+        error("Invalid changelog "..day.." line "..n.." "..path..": "..why.."; refusing to overwrite",0)
+    end
+    -- Keep original line endings and trivia. Only replace validated data lines.
+    for original in raw:gmatch("[^\n]*\n?") do
+        if original == "" then break end
+        table.insert(doc.lines,original)
+        local n = #doc.lines
+        local line = original:match("^%s*(.-)%s*$")
+        local frame = stack[#stack]
+        if line == "" or line:sub(1,2) == "--" then
+            if line:match("^%-%-%[=*%[") then fail(n,frame and frame.path or "rows","block comments unsupported") end
+        elseif not frame then
+            if doc.root or not line:match("^return%s*{$") then fail(n,"rows","expected a single return {") end
+            doc.root = n
+            table.insert(stack,{kind="rows",path="rows",value=rows,start=n})
+        elseif line:sub(1,1) == "}" then
+            if line ~= (frame.kind=="rows" and "}" or "},") then fail(n,frame.path,"invalid closing brace or comma") end
+            for key,kind in shapes[frame.kind] do
+                if frame.kind~="rows" and kind:sub(-1)~="?" and frame.value[key]==nil then
+                    fail(n,frame.path..(key==1 and "[1]" or "."..key),"missing required field")
+                end
+            end
+            if frame.kind=="audit" then
+                doc.audits[frame.value] = frame
+            end
             table.remove(stack)
         else
-            local parent = stack[#stack]
-            assert(parent and #stack<=4,errorText)
-            local key,token = line:match("^%s+(%w+) = (.*),$")
-            if not key then
-                key = line:match("^%s+(%w+) = {$")
-                token = key and "{" or line:match("^%s+(.*),$") or line:match("^%s+({)$")
-            end
-            assert(token,errorText)
-            local val
-            if token == "{" then
-                val = {}
-                table.insert(stack,val)
-            elseif token:sub(1,1) == '"' and token:sub(-1) == '"' then
-                val = http:JSONDecode("["..token.."]")[1]
-                assert(type(val)=="string",errorText)
+            local key,token = line:match("^([%a_][%w_]*)%s*=%s*(.*)$")
+            token = token or line
+            local path = frame.path..(key and "."..key or "["..(#frame.value+1).."]")
+            local kind = shapes[frame.kind][key or 1]
+            if not kind then fail(n,path,"unexpected field or malformed assignment") end
+            kind = kind:gsub("%?$","")
+            key = key or #frame.value+1
+            if frame.value[key]~=nil then fail(n,path,"duplicate field") end
+            local value
+            if shapes[kind] then
+                if token~="{" then fail(n,path,"expected opening brace") end
+                value = {}
+                table.insert(stack,{kind=kind,path=path,value=value,start=n,fields={}})
             else
-                assert(token:match("^%d+$"),errorText)
-                val = tonumber(token)
+                local literal = token:match("^(.-)%s*,$")
+                if not literal then fail(n,path,"expected trailing comma") end
+                if kind=="string" then
+                    local ok,decoded = pcall(function() return http:JSONDecode("["..literal.."]")[1] end)
+                    if ok then value = decoded end
+                elseif literal:match("^%d+$") then
+                    value = tonumber(literal)
+                end
+                -- Round trip each literal, never trust a partial JSON decode or an expression.
+                if type(value)~=kind or render(value,"")~=literal then fail(n,path,"expected canonical "..kind.." literal") end
+                if frame.kind=="record" and key=="id" then
+                    if not value:match("^%d%d%d%d%d%d%-%x%x%x%x%x%x$") or value:sub(1,6)~=day:gsub("-",""):sub(3) then
+                        fail(n,path,"invalid ID for date")
+                    end
+                    if index[value] then fail(n,path,"duplicate record ID") end
+                    index[value] = frame.value
+                elseif key=="status" and not statuses[frame.kind][value] then
+                    fail(n,path,"unknown status")
+                end
+                if frame.kind=="audit" then table.insert(frame.fields,n) end
             end
-            parent[key or #parent+1] = val
+            frame.value[key] = value
         end
     end
-    assert(#stack==0 and source(rows)==raw,errorText)
-    assert(#rows==0 and next(rows)==nil or #rows>0,errorText)
-    local index = {}
-    for _,r in ipairs(rows) do
-        assert(type(r)=="table" and type(r.id)=="string" and not index[r.id] and r.id:sub(1,6)==day:gsub("-",""):sub(3),errorText)
-        assert(r.time and r.user and r.userId and r.title and r.model and r.agent and r.request[1] and r.changes[1] and r.verify.detail and r.audit.status,errorText)
-        assert(r.id:match("^%d%d%d%d%d%d%-%x%x%x%x%x%x$") and type(r.userId)=="number",errorText)
-        assert(({passed=true,partial=true,untested=true,failed=true})[r.verify.status],errorText)
-        assert(({passed=true,pending=true,failed=true})[r.audit.status],errorText)
-        for _,msg in ipairs(r.request) do assert(type(msg)=="string",errorText) end
-        for _,c in ipairs(r.changes) do assert(type(c.path)=="string" and type(c.detail)=="string",errorText) end
-        index[r.id] = r
+    if not doc.root then fail(1,"rows","missing return table") end
+    if #stack>0 then fail(#doc.lines,stack[#stack].path,"unclosed table") end
+    return rows,index,doc
+end
+
+local function insertAfter(doc,n,text)
+    doc.lines[n] ..= text:gsub("\n",doc.newline)..doc.newline
+end
+
+local function replaceAudit(doc,previous,value)
+    local frame = doc.audits[previous]
+    local indent = doc.lines[frame.start]:match("^%s*")
+    local fields = {}
+    for _,key in order do
+        if value[key]~=nil then table.insert(fields,indent.."    "..key.." = "..render(value[key],indent)..",") end
     end
-    return rows,index
+    for _,n in frame.fields do doc.lines[n] = "" end
+    insertAfter(doc,frame.start,table.concat(fields,"\n"))
 end
 
 local function identity()
@@ -196,7 +250,7 @@ local function run()
         local problem
         editor:UpdateSourceAsync(v,function(raw)
             local ok,result = pcall(function()
-                local rows,index = parse(raw,day)
+                local _,index,doc = parse(raw,day)
                 if add then
                     local r = q.record
                     r.user,r.userId,r.time,r.audit = user,uid,now:sub(12),{status="pending"}
@@ -210,7 +264,7 @@ local function run()
                     while index[key] do key = newId() end
                     r.id = key
                     added = key
-                    table.insert(rows,1,r)
+                    insertAfter(doc,doc.root,"    "..render(r,"    ")..",")
                 else
                     for _,id in q.groups[day] do
                         local r = assert(index[id],"Missing "..id)
@@ -218,11 +272,12 @@ local function run()
                         if a.status ~= "pending" then
                             a.user,a.userId,a.time,a.agent,a.model = user,uid,now,q.agent,q.model
                         end
-                        r.audit = a
+                        replaceAudit(doc,r.audit,a)
                     end
                 end
-                local text = source(rows)
+                local text = table.concat(doc.lines)
                 assert(#text<200000,"Date script too large")
+                parse(text,day)
                 return text
             end)
             if ok then return result end
