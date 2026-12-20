@@ -358,7 +358,7 @@ static class StudioGuard {
             while (true) {
                 report(0);
                 try {
-                    var info = new ProcessStartInfo(node, "\"" + worker + "\" \"" + home + "\" --resident") {
+                    var info = new ProcessStartInfo(node, "\"" + worker + "\" \"" + home + "\" --resident" + (isolated ? "" : " --session-check")) {
                         WorkingDirectory=release.FullName, UseShellExecute=false, CreateNoWindow=true,
                         RedirectStandardInput=true, RedirectStandardOutput=true
                     };

@@ -1,3 +1,5 @@
+import { checkReminder } from '../auth/session.js';
+import { showGuardToast } from '../studio/guard-toast.js';
 import { Agent, setGlobalDispatcher } from 'undici';
 import { createServer, type Socket } from 'node:net';
 import { randomUUID } from 'node:crypto';
@@ -13,6 +15,18 @@ setGlobalDispatcher(http);
 let active = 0;
 let stopping = false;
 let timer: NodeJS.Timeout | undefined;
+async function monitorSession() {
+  if (stopping) return;
+  try {
+    await checkReminder(process.argv[2]!, async state => {
+      if (!stopping) await showGuardToast({
+        title: state === 'missing' ? 'RBX CLI 未登录' : 'RBX CLI 登录已失效',
+        body: '请运行 rbx auth cookie set',
+      });
+    });
+  } catch { /* Session diagnostics must not interrupt toolbox requests. */ }
+  if (!stopping) setTimeout(monitorSession, 3600000).unref();
+}
 function shutdown() {
   if (!stopping) {
     stopping = true;
@@ -65,6 +79,7 @@ server.listen(address, () => {
     // The host owns the only writer. EOF also handles an unexpected host exit.
     process.stdin.on('end', shutdown).on('error', shutdown).resume();
     process.stdout.write('ready\n');
+    if (process.argv[4] === '--session-check') void monitorSession();
   }
   idle();
 });

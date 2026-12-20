@@ -23,6 +23,12 @@ async function protect(value: string, decrypt: boolean): Promise<string> {
     child.stdin.end(value);
   });
 }
+export async function openDialogCookie(envelope: string): Promise<string> {
+  if (!/^[A-Za-z0-9+/]+=*$/.test(envelope) || envelope.length > 65536) {
+    throw new AppError('AUTH_INVALID', 'Invalid login response.');
+  }
+  return validateRobloxCookie(await protect(envelope, true));
+}
 export function validateKey(value: string): string {
   const key = value.trim();
   if (!key || /\s/.test(key)) throw new AppError('AUTH_INVALID', 'Expected a non-empty API key without whitespace.');

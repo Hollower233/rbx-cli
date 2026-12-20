@@ -72,7 +72,7 @@ rbx auth refresh
 rbx auth cookie clear
 ```
 
-Windows 首次使用云端功能时，用户在交互终端运行 `rbx auth cookie set` 并输入 Cookie。不要把 Cookie 或密钥发给 Agent。CLI 通过 Windows DPAPI 加密保存，自动创建或接管个人账号的 `RBX_CLI`。首次接管时若本机没有可用密钥，会重新生成并使旧密钥失效。已有托管密钥认证返回 401 时停止轮换。
+Windows 首次使用云端功能时，用户主动运行 `rbx auth cookie set`，在 Windows 登录窗中输入 Cookie 并确认授权。不要把 Cookie 或密钥发给 Agent。CLI 通过 Windows DPAPI 加密保存，自动创建或接管个人账号的 `RBX_CLI`。首次接管时若本机没有可用密钥，会重新生成并使旧密钥失效。已有托管密钥认证返回 401 时停止轮换。
 
 初始化、刷新和需要托管授权的业务命令按当前 CLI 权限清单补齐全局 `*`，覆盖可访问的游戏和数据表，包括写入、删除和涉及 Robux 的操作。清理已覆盖的局部授权，保留额外权限和非空 IP 白名单。新 Key 允许任意 IPv4。旧版空 IP 列表可能导致 401，可在 Dashboard 设置可信 IP，或明确运行 `rbx auth refresh --repair-empty-ip-list` 允许任意 IPv4。例行命令不轮换密钥，`--dry-run` 不修改权限。
 
@@ -894,7 +894,7 @@ rbx places social-slots write --universe <UniverseId> --place <PlaceId> --mode c
 rbx auth cookie clear
 ```
 
-`auth cookie set` 在 Windows 交互终端隐藏输入，通过 Roblox 校验会话，随后用当前用户的 DPAPI 将 `.ROBLOSECURITY` 保存到应用数据目录的 `cookie.dpapi`，并初始化托管 Key。Social Slots 接口由 Roblox 校验会话所属账号对目标 Place 的管理权限。会话失效时重新运行 `auth cookie set`。 `places list/update` 使用 Open Cloud API Key。
+`auth cookie set` 在 Windows 图形窗口隐藏输入，通过 Roblox 校验会话，随后用当前用户的 DPAPI 将 `.ROBLOSECURITY` 保存到应用数据目录的 `cookie.dpapi`，并初始化托管 Key。Social Slots 接口由 Roblox 校验会话所属账号对目标 Place 的管理权限。会话失效时重新运行 `auth cookie set`。 `places list/update` 使用 Open Cloud API Key。
 
 `read/write` 每次针对一个 Place，`--universe` 可用 ID 或本地精确游戏名。`disabled` 关闭社交预留席位，对应 Roblox API 的 `Empty`，用于让公开服尽量填满。`automatic` 由 Roblox 决定。`custom` 必须带正整数 `--count`，实际允许范围由 Roblox 校验。配置应用于新服务器，修改命令不会重启现有服务器。
 
@@ -1129,3 +1129,10 @@ SDK 提供 searchAssets、getAssets、insertAssets、previewAssetRequest。测�
 - `rbx feedback done <消息ID>` 添加 Bot 的 ✅，`rbx feedback reopen <消息ID>` 仅撤回 Bot 自己的 ✅。手动表情保留且不影响状态。消息 ID 使用十进制字符串。
 - Windows 正式安装包内置提交地址，发送无需配置。源码运行时从 %LOCALAPPDATA%/roblox-cloud-cli/feedback/discord.dpapi 读取地址。管理命令另需同目录的 bot.dpapi。JSON 输出使用全局 `--json`。
 - 正式发布通过 GitHub Actions Secret `RBX_FEEDBACK_WEBHOOK` 注入公开安装包，地址可被提取、滥用或删除。更换时更新 Secret 并重新发布。Bot Token 只保存在管理端本机。
+
+
+### Roblox 登录与会话检测
+
+`rbx auth cookie set` 仅由用户主动调用，打开居中的 Windows 登录窗。取消返回 130，禁止终端输入和 `--json` 登录。Daemon 仅提醒。源码运行需先执行 `npm run build` 和 `powershell -NoProfile -File scripts/windows/build-studio-guard.ps1`。安装包内置 `dist/studio/RbxLogin.exe`。窗口通过子进程管道传递 DPAPI 密文，授权后复用现有托管 Key 流程。
+
+`rbx auth status` 只读检查本地保存的 Cookie，不验证或修改 API Key。JSON 的 `data.session` 为 `valid`、`missing`、`invalid`（401）或 `unknown`（无法确认）。正式 Windows Daemon 启动时和此后每小时检查默认目录，缺失或失效时显示右下角通知，24 小时内不重复提醒。`auth cookie clear` 暂停提醒，重新设置后恢复。实现见 `src/auth/session.ts`，测试见 `tests/session.test.ts`。

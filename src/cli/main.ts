@@ -22,7 +22,7 @@ import { registerLocalizationTable } from './commands/localization-table.js';
 import { countdownLog } from './countdown-log.js';
 import { generatedCountdown, registerIconTasks } from './commands/icon-tasks.js';
 import { GroupRoles, groupPlayerInput } from '../groups/roles.js';
-import password from '@inquirer/password';
+import { loginDialog } from '../auth/login-dialog.js';
 import { downloadAsset, parseAssetId } from '../assets/download.js';
 import { clearAssetCache } from '../cache/assets.js';
 import { readFile } from 'node:fs/promises';
@@ -34,6 +34,7 @@ import { copyProfiles, resolveProfilePlayers, resolveProfileUniverse } from '../
 import { clearProfiles } from '../profiles/clear.js';
 import { profileHistory } from '../profiles/history.js';
 import { UserRestrictions, banBody } from '../moderation/restrictions.js';
+import { sessionStatus, pauseReminders } from '../auth/session.js';
 import { CredentialStore, robloxCookieCredential, managedKeySecretStore } from '../auth/credentials.js';
 import { ManagedCliAuth, requiredAccess, type ManagedAccess, type ManagedTarget } from '../auth/managed-auth.js';
 import { AppError, errorInfo, exitCode, id } from '../core/errors.js';
@@ -201,6 +202,10 @@ localization.command('write <universe>').description('Write selected game-info f
   });
 
 const auth = program.command('auth').description('Manage the Roblox session and automatic CLI permissions');
+auth.command('status').description('Check the saved Roblox session without changing API Keys').action(async () => {
+  const session = await sessionStatus(store().home, { signal: abort.signal });
+  emit({ session }, json(), 'Roblox session: ' + session);
+});
 const cookieAuth = auth.command('cookie').description('Set or clear local Roblox credentials');
 async function setupManagedAuth(cookie?: string, repairEmptyIpList = false) {
   const result = await new ManagedCliAuth(store(), { signal: abort.signal }).setup(cookie, repairEmptyIpList);
@@ -210,10 +215,9 @@ async function setupManagedAuth(cookie?: string, repairEmptyIpList = false) {
 auth.command('refresh').description('Verify RBX_CLI and repair global CLI permissions using the saved Cookie')
   .option('--repair-empty-ip-list', 'Allow any IPv4 address only when the existing RBX_CLI IP list is empty')
   .action((options: { repairEmptyIpList?: boolean }) => setupManagedAuth(undefined, options.repairEmptyIpList));
-cookieAuth.command('set').description('Save the Cookie and provision global CLI permissions (new Keys allow any IPv4)').action(async () => {
-  if (!process.stdin.isTTY || !process.stderr.isTTY) throw new AppError('ARGUMENT_ERROR', 'Run rbx auth cookie set in an interactive terminal.');
-  const cookie = await password({ message: 'Roblox .ROBLOSECURITY', mask: '*' }, { output: process.stderr, signal: abort.signal });
-  await setupManagedAuth(cookie);
+cookieAuth.command('set').description('Open the Windows login window and provision global CLI permissions (new Keys allow any IPv4)').action(async () => {
+  if (json()) throw new AppError('ARGUMENT_ERROR', 'Run rbx auth cookie set without --json to open the Windows login window.');
+  await loginDialog(cookie => setupManagedAuth(cookie), abort.signal);
 });
 cookieAuth.command('clear').description('Clear the local Cookie and active credentials without deleting the cloud Key').action(async () => {
   const local = store();
@@ -224,6 +228,7 @@ cookieAuth.command('clear').description('Clear the local Cookie and active crede
     await new CredentialStore(local.home).clear();
     if (keyId) await managedKeySecretStore(local.home, keyId).clear();
     await local.clearManagedKeyId();
+    await pauseReminders(local.home, true);
   });
   emit({ cleared: true }, json(), 'Cleared local Roblox credentials. Cloud Keys and catalogs retained.');
 });

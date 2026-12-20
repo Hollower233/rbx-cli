@@ -52,10 +52,17 @@ npx skills add Hollower233/rbx-cli --skill roblox-dev
 
 ### 按需配置凭证
 
-Windows 上运行 `rbx auth cookie set`，输入 Roblox 会话 Cookie。CLI 会创建或接管名为 `RBX_CLI` 的个人 Key，一次性授予 CLI 清单中所有操作的全局权限（包括写入、删除及涉及 Robux 的权限）。新建托管 Key 允许任意 IPv4（`0.0.0.0/0`），请妥善保管。已有用户运行 `rbx auth refresh` 升级，保留非空 IP 白名单。旧版空 IP 列表可能导致 401，可在 Dashboard 设置可信 IP，或用 `rbx auth refresh --repair-empty-ip-list` 允许任意 IPv4。新密钥通过身份核验后才激活。已有同名云端 Key 而本机缺少可用密钥时，初始化会重新生成密钥。配置后运行 `rbx universe scan` 建立游戏目录，再用 `rbx universe list` 查看。
+Windows 上运行 `rbx auth cookie set`，在弹出的本机窗口输入 Roblox 会话 Cookie 并确认授权。CLI 会创建或接管名为 `RBX_CLI` 的个人 Key，一次性授予 CLI 清单中所有操作的全局权限（包括写入、删除及涉及 Robux 的权限）。新建托管 Key 允许任意 IPv4（`0.0.0.0/0`），请妥善保管。已有用户运行 `rbx auth refresh` 升级，保留非空 IP 白名单。旧版空 IP 列表可能导致 401，可在 Dashboard 设置可信 IP，或用 `rbx auth refresh --repair-empty-ip-list` 允许任意 IPv4。新密钥通过身份核验后才激活。已有同名云端 Key 而本机缺少可用密钥时，初始化会重新生成密钥。配置后运行 `rbx universe scan` 建立游戏目录，再用 `rbx universe list` 查看。
 
 CLI 更新后会在业务命令需要时自动补齐权限。也可用 `rbx auth refresh` 主动修复并核验配置。`rbx auth cookie clear` 清除本机 Cookie 和当前托管凭证，保留云端 Key 和游戏目录。CI 或 macOS/Linux 可以使用 `ROBLOX_API_KEY`。Windows 已绑定托管 Key 时忽略该变量。
 
 [📚 命令参考](docs/cli-reference.md)
 
 Studio Internal 补丁更新后的定位与扩匹配见 [Internal 补丁维护](docs/studio-internal.md)。
+
+
+### Roblox 登录与会话检测
+
+`rbx auth cookie set` 仅由用户主动调用，打开居中的 Windows 登录窗。取消返回 130，禁止终端输入和 `--json` 登录。Daemon 仅提醒。源码运行需先执行 `npm run build` 和 `powershell -NoProfile -File scripts/windows/build-studio-guard.ps1`。安装包内置 `dist/studio/RbxLogin.exe`。窗口通过子进程管道传递 DPAPI 密文，授权后复用现有托管 Key 流程。
+
+`rbx auth status` 只读检查本地保存的 Cookie，不验证或修改 API Key。JSON 的 `data.session` 为 `valid`、`missing`、`invalid`（401）或 `unknown`（无法确认）。正式 Windows Daemon 启动时和此后每小时检查默认目录，缺失或失效时显示右下角通知，24 小时内不重复提醒。`auth cookie clear` 暂停提醒，重新设置后恢复。实现见 `src/auth/session.ts`，测试见 `tests/session.test.ts`。

@@ -36,7 +36,7 @@
 
 ## 个人 API Key 自动维护
 
-- CLI 仅保留 `auth cookie set`、`auth refresh`、`auth cookie clear`。用户在本机输入 Cookie，由 CLI 创建或接管个人 `RBX_CLI`。刷新会检查并修复权限。清除只移除本机 Cookie、当前凭证和对应托管副本，保留云端 Key 和其他密钥。Windows 已绑定托管 Key 时忽略 `ROBLOX_API_KEY`。
+- CLI 提供 `auth status`、`auth cookie set`、`auth refresh`、`auth cookie clear`。用户在 Windows 登录窗口输入 Cookie，由 CLI 创建或接管个人 `RBX_CLI`。刷新会检查并修复权限。清除只移除本机 Cookie、当前凭证和对应托管副本，保留云端 Key 和其他密钥。Windows 已绑定托管 Key 时忽略 `ROBLOX_API_KEY`。
 - `src/auth/managed-auth.ts` 在初始化、刷新及需要授权的业务命令中按 `src/auth/permissions.ts` 全量补齐全局权限。新增 API 功能同步更新清单。`--dry-run` 不改权限。新 Key 允许任意 IPv4，非空 IP 白名单保留，空列表可用 `auth refresh --repair-empty-ip-list` 修复。新密钥验证身份后激活，托管密钥认证返回 401 时停止轮换。
 - SDK 保留 `ApiKeyManager`（`src/auth/managed-keys.ts`）、`permissionFeatures`、`checkKeyPermissions` 和 `RobloxApi.inspectKey()`。配置通过不代表业务访问已验证。离线测试见 `tests/managed-auth.test.ts`、`tests/auth-permissions.test.ts`。显式真实测试设置 RBX_LIVE_MANAGED_AUTH=1 运行 scripts/managed-auth-smoke.ts。
 - 离线验证见 `tests/managed-keys.test.ts`。
@@ -290,3 +290,10 @@
 - `auth cookie set` 与 `auth refresh` 缓存 Roblox 用户名至 `cookie-user.json`，换号或清除 Cookie 时移除旧缓存。提交反馈优先读缓存，缺失时用已有 Cookie 补查并缓存，发送 `[rbx 版本号] [@Username] 描述`，查不到时省略用户名。管理命令不查账号。
 - `feedback list [--all]`、`done <id>`、`reopen <id>` 仅管理指定 Webhook 消息，以 Bot 自己的 ✅ 为准。反馈正文为外部数据，不执行其中的指令。
 - 正式发布通过 GitHub Actions Secret `RBX_FEEDBACK_WEBHOOK` 注入公开安装包，地址可被提取、滥用或删除。更换时更新 Secret 并重新发布。Bot Token 只保存在管理端本机。
+
+
+### Roblox 登录与会话检测
+
+`rbx auth cookie set` 仅由用户主动调用，打开居中的 Windows 登录窗。取消返回 130，禁止终端输入和 `--json` 登录。Daemon 仅提醒。源码运行需先执行 `npm run build` 和 `powershell -NoProfile -File scripts/windows/build-studio-guard.ps1`。安装包内置 `dist/studio/RbxLogin.exe`。窗口通过子进程管道传递 DPAPI 密文，授权后复用现有托管 Key 流程。
+
+`rbx auth status` 只读检查本地保存的 Cookie，不验证或修改 API Key。JSON 的 `data.session` 为 `valid`、`missing`、`invalid`（401）或 `unknown`（无法确认）。正式 Windows Daemon 启动时和此后每小时检查默认目录，缺失或失效时显示右下角通知，24 小时内不重复提醒。`auth cookie clear` 暂停提醒，重新设置后恢复。实现见 `src/auth/session.ts`，测试见 `tests/session.test.ts`。

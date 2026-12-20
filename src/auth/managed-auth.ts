@@ -1,3 +1,4 @@
+import { pauseReminders } from './session.js';
 import { AppError } from '../core/errors.js';
 import { RobloxApi } from '../roblox/api.js';
 import type { LocalStore } from '../storage/store.js';
@@ -76,6 +77,7 @@ export class ManagedCliAuth {
       if (cookie !== undefined) {
         await this.local.clearCookieUsername();
         await credentials.set(cookie);
+        await pauseReminders(this.local.home, false);
       }
       await this.cacheUsername(robloxCookie);
       if (matches.length > 1) throw new AppError('ARGUMENT_ERROR', 'More than one personal Key is named RBX_CLI. Keep one exact match and rerun rbx auth refresh.');

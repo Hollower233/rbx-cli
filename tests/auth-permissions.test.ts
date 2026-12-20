@@ -93,14 +93,15 @@ test('introspection accepts unrestricted DataStore targets with omitted optional
     if (universeId !== '*') assert.equal(checkKeyPermissions(inspected, { feature: 'datastore-get', universeId: '456' }).configurationState, 'out-of-scope');
   }
 });
-test('auth exposes only Cookie management and refresh, even with an environment Key', async () => {
+test('auth exposes session status, Cookie management and refresh, even with an environment Key', async () => {
   const home = await mkdtemp(join(tmpdir(), 'rbx-auth-commands-'));
   try {
     const cli = (...args: string[]) => spawnSync(process.execPath, [resolve('dist/cli/main.js'),
       '--home', home, '--json', 'auth', ...args], {
       encoding: 'utf8', env: { ...process.env, ROBLOX_API_KEY: 'fictional-permission-key' },
     });
-    for (const name of ['set', 'clear', 'status', 'keys', 'setup', 'check', 'permissions']) {
+    assert.deepEqual(JSON.parse(cli('status').stdout).data, { session: 'missing' });
+    for (const name of ['set', 'clear', 'keys', 'setup', 'check', 'permissions']) {
       const child = cli(name);
       assert.equal(child.status, 2, child.stdout + child.stderr);
       assert.ok(!(child.stdout + child.stderr).includes('fictional-permission-key'));
