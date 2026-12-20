@@ -192,7 +192,7 @@
 
 `rbx instructions` 离线输出 Agent 开发指引，无需凭证。`rbx --json instructions` 返回 `data.agentInstruction`。指引维护在 `src/cli/commands/instructions.ts`，游戏内本地化按需读取 `rbx game-localization`。
 
-`rbx game-ui` 离线输出游戏 UI 指引和内置参考图的绝对路径。`rbx --json game-ui` 返回 `data.agentInstruction` 和 `data.referenceImage`。提示词和参考图维护在 `src/cli/game-ui/`，随 `npm run build` 复制到 dist。
+`rbx game-ui` 离线输出手机端优先的 UI 开发、编辑态预览与截图验收指引。`rbx --json game-ui` 仅返回 `data.agentInstruction`。指引维护在 `src/cli/commands/instructions.ts`。
 
 ## 游戏内本地化表
 
