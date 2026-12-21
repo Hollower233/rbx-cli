@@ -79,6 +79,14 @@ export function registerDeveloperProducts(program: Command, context: CommandCont
   const root = program
     .command('devproduct')
     .description('List developer products and sync the Studio developer product table to universes');
+  const keyHelp = [
+    '',
+    'Product keys',
+    '  The CLI generates keys from English product names. Do not invent or guess keys.',
+    '  Use the key returned by set after creating or renaming a product.',
+    '  Look up existing keys with rbx devproduct list --place <id>.',
+  ].join('\n');
+  root.addHelpText('after', keyHelp);
 
   root
     .command('icon <productId>')
@@ -172,10 +180,12 @@ export function registerDeveloperProducts(program: Command, context: CommandCont
     if (mode === 'sync') command.requiredOption('--universe <games...>');
     else
       command
-        .option('--key <key>', 'Existing key to edit. Omit to create')
-        .option('--name <name>')
-        .option('--cn-name <name>')
-        .option('--price <robux>');
+        .addHelpText('after', keyHelp)
+        .option('--key <key>', 'Select an existing product to edit. Omit when creating a product')
+        .option('--name <name>', 'English name. Renaming regenerates the key')
+        .option('--cn-name <name>', 'Chinese name')
+        .option('--price <robux>', 'Price in Robux (positive integer)')
+        .addHelpText('after', '  To create a product, supply --name, --cn-name and --price.');
     command.action((options) =>
       withCommunityEdit(options.place, context.signal, async (execute) => {
         const snapshot = await readStudioTable(execute, path);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -236,7 +237,8 @@ globalThis.fetch = async (url, init) => {
   throw new Error('unexpected ' + init.method + ' ' + u.pathname);
 };`;
 function cli(args: string[], json = true) {
-  return spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(preload)}`, resolve('dist/cli/main.js'), ...(json ? ['--json'] : []), 'devproduct', ...args], {
+  return spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(preload)}`, resolve('dist/cli/main.js'),
+    '--home', join(tmpdir(), 'rbx-devproduct-test-' + randomUUID()), ...(json ? ['--json'] : []), 'devproduct', ...args], {
     encoding: 'utf8', env: { ...process.env, ROBLOX_API_KEY: 'fictional-key' }, timeout: 10000,
   });
 }
@@ -310,4 +312,18 @@ test('compiled CLI gates reuse, previews a single item and refuses obsolete inpu
   assert.equal(data.state,'preview');
   assert.deepEqual(data.universes[0].actions.map((a:{kind:string})=>a.kind),['update']);
   assert.notEqual(cli(['sync','123','--source','old.rbxm']).status,0);
+});
+
+test('product overview and set help explain generated keys before any Studio operation', () => {
+  for (const args of [['--help'], ['set', '--help']]) {
+    const result = cli(args, false);
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /CLI generates keys from English product names/);
+    assert.match(result.stdout, /key returned by set/);
+    assert.match(result.stdout, /rbx devproduct list --place <id>/);
+    if (args[0] === 'set') {
+      assert.match(result.stdout.replace(/\s+/g, ' '), /--key <key> Select an existing product to edit. Omit when creating/);
+      assert.match(result.stdout, /Renaming regenerates the key/);
+    }
+  }
 });
