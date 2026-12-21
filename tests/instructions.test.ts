@@ -17,7 +17,7 @@ test('instructions provides the same offline guidance in Markdown and JSON', () 
     '缺少的文件夹自动创建', '查阅已有模块的文档目录', '已有模块能满足需求时必须使用',
     '按需阅读相关章节', '文档不足才查源码',
     '涉及游戏 UI 设计、生成或修改时，读取并遵循 `rbx game-ui`',
-    'rbx game-localization', 'https://github.com/Chrrxs/robloxstudio-mcp',
+    'rbx game-devproduct', 'rbx game-localization', 'https://github.com/Chrrxs/robloxstudio-mcp',
   ]) {
     assert.ok(plain.includes(rule));
   }
@@ -37,4 +37,12 @@ test('game-ui provides standalone UI guidance independently of the working direc
   ]) {
     assert.ok(plain.includes(rule), rule);
   }
+});
+
+test('game-devproduct points to project modules and the CLI without hardcoded IDs',()=>{
+  const result = execFileSync(process.execPath,['dist/cli/main.js','--json','game-devproduct'],{encoding:'utf8'});
+  const {data}=JSON.parse(result);
+  assert.deepEqual(Object.keys(data),['agentInstruction']);
+  for (const rule of ['项目已有的开发者产品模块','禁止硬编码 ProductId','商品 Key','rbx devproduct --help'])
+    assert.ok(data.agentInstruction.includes(rule));
 });

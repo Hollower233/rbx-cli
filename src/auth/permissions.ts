@@ -48,7 +48,7 @@ const features: PermissionFeature[] = [
   feature('profile-history', '读取玩家历史存档', ['profile history'], history, ['历史内容实际通过 Cloud v2 entries 读取，需要 objects:read。']),
   feature('ordered-read', '读取排行榜和分数', ['datastore ordered list', 'datastore ordered get'], ['universe.ordered-data-store.scope.entry:read']),
   feature('devproduct-list', '查询开发者产品', ['devproduct list'], ['developer-product:read']),
-  feature('devproduct-sync', '同步开发者产品', ['devproduct sync'], ['developer-product:read', 'developer-product:write']),
+  feature('devproduct-sync', '同步开发者产品', ['devproduct sync', 'devproduct set'], ['developer-product:read', 'developer-product:write']),
   feature('devproduct-icon', '上传开发者产品图标', ['devproduct icon'], ['developer-product:read', 'developer-product:write']),
   feature('subscription-products', '查询和管理体验订阅商品', ['subscription list', 'subscription get', 'subscription create', 'subscription update', 'subscription activate'], [],
     ['通过 rbx auth cookie set 配置有目标体验管理权限的 Roblox 会话。Key 检查不验证会话或账号权限。']),

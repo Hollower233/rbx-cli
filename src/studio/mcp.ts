@@ -42,7 +42,42 @@ export async function openStudioGuardConnection(signal: AbortSignal) {
     env: { ...process.env, RBX_STUDIO_MCP_LAUNCHER: launcher },
     windowsVerbatimArguments: true, windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
   });
-  const lines = createInterface({ input: child.stdout });
+  const { tool, dispose, closed } = await studioTransport(child, signal);
+  async function runEdit<T>(placeId: string, run: (session: StudioEditSession) => Promise<T>): Promise<T> {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const list = await tool('list_roblox_studios', {}) as { studios?: { id?: string; placeId?: number | string; mode?: string }[] };
+      if (!Array.isArray(list?.studios)) throw new AppError('INVALID_RESPONSE', 'Studio MCP returned no Studio list.');
+      const matches = list.studios.filter(studio => String(studio.placeId) === placeId && studio.mode === 'Edit');
+      if (matches.length > 1) throw new AppError('STUDIO_NOT_FOUND', `Multiple Studio edit sessions for Place ${placeId}.`);
+      const studioId = matches[0]?.id;
+      if (studioId) return await run({
+        execute: (code, timeoutMs) => tool('execute_luau', { studio_id: studioId, datamodel_type: 'Edit', code }, timeoutMs),
+        insert: (assetId, parentPath, assetName, assetType) => tool('insert_asset', { studio_id: studioId, assetId, parentPath, assetName, assetType }, 60_000),
+        save: () => tool('save_place', { studio_id: studioId }, 30_000),
+      });
+      if (attempt < 19) await delay(250);
+    }
+    throw new AppError('STUDIO_NOT_FOUND', `No Studio edit session for Place ${placeId}.`);
+  }
+  async function listStudios() {
+    const list = await tool('list_roblox_studios', {}) as { studios?: import('./guard-model.js').GuardStudio[] };
+    if (!Array.isArray(list?.studios)) throw new AppError('INVALID_RESPONSE', 'Invalid Studio inventory.');
+    return list.studios;
+  }
+  async function inspectStudio(studioId: string) {
+    return await tool('execute_luau', {
+      studio_id: studioId, datamodel_type: 'Edit',
+      code: 'local ok, user = pcall(function() return game:GetService("StudioService"):GetUserId() end); return { place = tostring(game.PlaceId), name = game.Name, edit = game:GetService("RunService"):IsEdit(), user = ok and tostring(user) or nil }',
+    }, 5000) as import('./guard-model.js').GuardCheck;
+  }
+  return { dispose, get closed() { return closed(); }, run: runEdit, listStudios, inspectStudio };
+}
+
+
+export async function studioTransport(child: ReturnType<typeof spawn>, signal: AbortSignal) {
+  if (!child.stdin || !child.stdout) throw new AppError('NETWORK_ERROR', 'Studio MCP requires piped stdio.');
+  const { stdin, stdout } = child;
+  const lines = createInterface({ input: stdout });
   let id = 0;
   let closed: AppError | undefined;
   let receive: ((message: unknown) => void) | undefined;
@@ -53,13 +88,14 @@ export async function openStudioGuardConnection(signal: AbortSignal) {
   };
   const abort = () => close(new AppError('CANCELLED', 'Operation cancelled.'));
   signal.addEventListener('abort', abort, { once: true });
-  child.on('error', () => close(new AppError('NETWORK_ERROR', 'Could not start the official Studio MCP launcher.')));
-  child.on('exit', () => close(new AppError('NETWORK_ERROR', 'The official Studio MCP connection closed.')));
-  child.stdin.on('error', () => close(new AppError('NETWORK_ERROR', 'Could not send a request to Studio MCP.')));
+  if (signal.aborted) abort();
+  child.on('error', () => close(new AppError('NETWORK_ERROR', 'Could not start the Studio MCP launcher.')));
+  child.on('exit', () => close(new AppError('NETWORK_ERROR', 'The Studio MCP connection closed.')));
+  stdin.on('error', () => close(new AppError('NETWORK_ERROR', 'Could not send a request to Studio MCP.')));
   lines.on('line', line => {
     try { receive?.(JSON.parse(line)); } catch { /* Ignore launcher diagnostics. */ }
   });
-  const send = (message: object) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
+  const send = (message: object) => stdin.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
   const request = async (method: string, params: object, timeoutMs = 15_000): Promise<unknown> => {
     if (closed) throw closed;
     const requestId = ++id;
@@ -104,35 +140,8 @@ export async function openStudioGuardConnection(signal: AbortSignal) {
     signal.removeEventListener('abort', abort);
     close(new AppError('CANCELLED', 'Studio connection disposed.'));
     lines.close();
-    child.stdin.end();
+    stdin.end();
     child.kill();
   }
-  async function runEdit<T>(placeId: string, run: (session: StudioEditSession) => Promise<T>): Promise<T> {
-    for (let attempt = 0; attempt < 20; attempt++) {
-      const list = await tool('list_roblox_studios', {}) as { studios?: { id?: string; placeId?: number | string; mode?: string }[] };
-      if (!Array.isArray(list?.studios)) throw new AppError('INVALID_RESPONSE', 'Studio MCP returned no Studio list.');
-      const matches = list.studios.filter(studio => String(studio.placeId) === placeId && studio.mode === 'Edit');
-      if (matches.length > 1) throw new AppError('STUDIO_NOT_FOUND', `Multiple Studio edit sessions for Place ${placeId}.`);
-      const studioId = matches[0]?.id;
-      if (studioId) return await run({
-        execute: (code, timeoutMs) => tool('execute_luau', { studio_id: studioId, datamodel_type: 'Edit', code }, timeoutMs),
-        insert: (assetId, parentPath, assetName, assetType) => tool('insert_asset', { studio_id: studioId, assetId, parentPath, assetName, assetType }, 60_000),
-        save: () => tool('save_place', { studio_id: studioId }, 30_000),
-      });
-      if (attempt < 19) await delay(250);
-    }
-    throw new AppError('STUDIO_NOT_FOUND', `No Studio edit session for Place ${placeId}.`);
-  }
-  async function listStudios() {
-    const list = await tool('list_roblox_studios', {}) as { studios?: import('./guard-model.js').GuardStudio[] };
-    if (!Array.isArray(list?.studios)) throw new AppError('INVALID_RESPONSE', 'Invalid Studio inventory.');
-    return list.studios;
-  }
-  async function inspectStudio(studioId: string) {
-    return await tool('execute_luau', {
-      studio_id: studioId, datamodel_type: 'Edit',
-      code: 'local ok, user = pcall(function() return game:GetService("StudioService"):GetUserId() end); return { place = tostring(game.PlaceId), name = game.Name, edit = game:GetService("RunService"):IsEdit(), user = ok and tostring(user) or nil }',
-    }, 5000) as import('./guard-model.js').GuardCheck;
-  }
-  return { dispose, get closed() { return !!closed; }, run: runEdit, listStudios, inspectStudio };
+  return { tool, dispose, closed: () => !!closed };
 }

@@ -1,6 +1,7 @@
+import { tableRuntime } from './table.js';
 // Only the JSON payload varies. No record or user-supplied string is executed.
 export function changelogScript(payload: object) {
-  return 'local payload = ' + JSON.stringify(JSON.stringify(payload)) + '\n' + studio;
+  return 'local payload = ' + JSON.stringify(JSON.stringify(payload)) + '\n' + tableRuntime + studio;
 }
 const studio = String.raw`
 local http = game:GetService("HttpService")
@@ -63,32 +64,28 @@ local statuses = {
 }
 local function parse(raw,day)
     local rows,index,stack = {},{},{}
-    local doc = {lines={},audits={},newline=raw:match("\r?\n") or "\n"}
+    local n,root = 0,false
     local function fail(n,path,why)
         error("Invalid changelog "..day.." line "..n.." "..path..": "..why.."; refusing to overwrite",0)
     end
-    -- Keep original line endings and trivia. Only replace validated data lines.
+    -- Check the historical grammar before executing a temporary copy.
     for original in raw:gmatch("[^\n]*\n?") do
         if original == "" then break end
-        table.insert(doc.lines,original)
-        local n = #doc.lines
+        n+=1
         local line = original:match("^%s*(.-)%s*$")
         local frame = stack[#stack]
         if line == "" or line:sub(1,2) == "--" then
             if line:match("^%-%-%[=*%[") then fail(n,frame and frame.path or "rows","block comments unsupported") end
         elseif not frame then
-            if doc.root or not line:match("^return%s*{$") then fail(n,"rows","expected a single return {") end
-            doc.root = n
-            table.insert(stack,{kind="rows",path="rows",value=rows,start=n})
+            if root or not line:match("^return%s*{$") then fail(n,"rows","expected a single return {") end
+            root = true
+            table.insert(stack,{kind="rows",path="rows",value=rows})
         elseif line:sub(1,1) == "}" then
             if line ~= (frame.kind=="rows" and "}" or "},") then fail(n,frame.path,"invalid closing brace or comma") end
             for key,kind in shapes[frame.kind] do
                 if frame.kind~="rows" and kind:sub(-1)~="?" and frame.value[key]==nil then
                     fail(n,frame.path..(key==1 and "[1]" or "."..key),"missing required field")
                 end
-            end
-            if frame.kind=="audit" then
-                doc.audits[frame.value] = frame
             end
             table.remove(stack)
         else
@@ -104,7 +101,7 @@ local function parse(raw,day)
             if shapes[kind] then
                 if token~="{" then fail(n,path,"expected opening brace") end
                 value = {}
-                table.insert(stack,{kind=kind,path=path,value=value,start=n,fields={}})
+                table.insert(stack,{kind=kind,path=path,value=value})
             else
                 local literal = token:match("^(.-)%s*,$")
                 if not literal then fail(n,path,"expected trailing comma") end
@@ -125,29 +122,24 @@ local function parse(raw,day)
                 elseif key=="status" and not statuses[frame.kind][value] then
                     fail(n,path,"unknown status")
                 end
-                if frame.kind=="audit" then table.insert(frame.fields,n) end
             end
             frame.value[key] = value
         end
     end
-    if not doc.root then fail(1,"rows","missing return table") end
-    if #stack>0 then fail(#doc.lines,stack[#stack].path,"unclosed table") end
-    return rows,index,doc
+    if not root then fail(1,"rows","missing return table") end
+    if #stack>0 then fail(n,stack[#stack].path,"unclosed table") end
+    return rows,index
 end
 
-local function insertAfter(doc,n,text)
-    doc.lines[n] ..= text:gsub("\n",doc.newline)..doc.newline
-end
-
-local function replaceAudit(doc,previous,value)
-    local frame = doc.audits[previous]
-    local indent = doc.lines[frame.start]:match("^%s*")
-    local fields = {}
-    for _,key in order do
-        if value[key]~=nil then table.insert(fields,indent.."    "..key.." = "..render(value[key],indent)..",") end
-    end
-    for _,n in frame.fields do doc.lines[n] = "" end
-    insertAfter(doc,frame.start,table.concat(fields,"\n"))
+-- Keep the closed grammar as a preflight before requiring historical records.
+local function loadDay(v,day)
+    local raw=editor:GetEditorSource(v)
+    local parsed=parse(raw,day)
+    local rows=readData(v,raw)
+    assert(same(parsed,rows),"Changelog source mismatch")
+    local index={}
+    for _,r in rows do index[r.id]=r end
+    return rows,index,raw
 end
 
 local function identity()
@@ -224,7 +216,7 @@ local function run()
     for _,day in days do
         local v = assert(child(folder,day,"ModuleScript",add),"Missing date "..day)
         modules[day] = v
-        local rows,index = parse(editor:GetEditorSource(v),day)
+        local rows,index = loadDay(v,day)
         if q.groups then
             for _,key in q.groups[day] do assert(index[key],"Unknown record "..key) end
         end
@@ -247,44 +239,34 @@ local function run()
         local prefix = day:gsub("-",""):sub(3).."-"
         local function newId() return prefix..http:GenerateGUID(false):sub(1,6):lower() end
         local key = q.retryKey and prefix..q.retryKey or newId()
-        local problem
-        editor:UpdateSourceAsync(v,function(raw)
-            local ok,result = pcall(function()
-                local _,index,doc = parse(raw,day)
-                if add then
-                    local r = q.record
-                    r.user,r.userId,r.time,r.audit = user,uid,now:sub(12),{status="pending"}
-                    if q.retryKey and index[key] then
-                        local previous = index[key]
-                        r.id,r.time,r.audit = key,previous.time,previous.audit
-                        assert(render(previous,"")==render(r,""),"Operation ID collision or changed input")
-                        added = key
-                        return raw
-                    end
-                    while index[key] do key = newId() end
-                    r.id = key
-                    added = key
-                    insertAfter(doc,doc.root,"    "..render(r,"    ")..",")
-                else
-                    for _,id in q.groups[day] do
-                        local r = assert(index[id],"Missing "..id)
-                        local a = q.results[id]
-                        if a.status ~= "pending" then
-                            a.user,a.userId,a.time,a.agent,a.model = user,uid,now,q.agent,q.model
-                        end
-                        replaceAudit(doc,r.audit,a)
-                    end
+        local rows,index,raw=loadDay(v,day)
+        if add then
+            local r = q.record
+            r.user,r.userId,r.time,r.audit = user,uid,now:sub(12),{status="pending"}
+            if q.retryKey and index[key] then
+                local previous = index[key]
+                r.id,r.time,r.audit = key,previous.time,previous.audit
+                assert(render(previous,"")==render(r,""),"Operation ID collision or changed input")
+                added = key
+                return {id=added,message="Already added "..added}
+            end
+            while index[key] do key = newId() end
+            r.id = key
+            added = key
+            table.insert(rows,1,r)
+        else
+            for _,id in q.groups[day] do
+                local r = assert(index[id],"Missing "..id)
+                local a = q.results[id]
+                if a.status ~= "pending" then
+                    a.user,a.userId,a.time,a.agent,a.model = user,uid,now,q.agent,q.model
                 end
-                local text = table.concat(doc.lines)
-                assert(#text<200000,"Date script too large")
-                parse(text,day)
-                return text
-            end)
-            if ok then return result end
-            problem = tostring(result)
-            return nil
-        end)
-        assert(not problem,problem)
+                r.audit=a
+            end
+        end
+        local text="return "..render(rows,"").."\n"
+        parse(text,day)
+        commitData(editor,v,raw,text,rows)
         local _,index = parse(editor:GetEditorSource(v),day)
         if add then
             assert(index[added] and render(index[added],"")==render(q.record,""),"Add readback failed; check list")

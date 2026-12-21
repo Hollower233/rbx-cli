@@ -260,13 +260,14 @@
 
 ## 开发者产品同步
 
-- 单产品默认图标上传：`src/devproducts/icon.ts`，命令 `devproduct icon <游戏> <productId> --image <path> [--dry-run]`，SDK `uploadDeveloperProductIcon`。PNG/JPEG 等比缩小至 512×512 内，保留透明度；PATCH 只发 `imageFile`，写前备份配置与上传 PNG，写后回读图标 ID，最多 5 次，只读重试。仅 ID 变化且 `iconStatus=configured` 时为 `verified`，只表示引用变更并排除已知占位图，不代表审核通过或显示正常；占位图继续回读，最终仍为占位图时报 `ICON_PLACEHOLDER`，未确认退出码 3。权限 `developer-product:read/write`；离线 `tests/devproduct-icon.test.ts`。
+- 单产品默认图标上传：`src/devproducts/icon.ts`，命令 `devproduct icon <productId> --universe <游戏> --image <path> [--dry-run]`，SDK `uploadDeveloperProductIcon`。PNG/JPEG 等比缩小至 512×512 内，保留透明度；PATCH 只发 `imageFile`，写前备份配置与上传 PNG，写后回读图标 ID，最多 5 次，只读重试。仅 ID 变化且 `iconStatus=configured` 时为 `verified`，只表示引用变更并排除已知占位图，不代表审核通过或显示正常；占位图继续回读，最终仍为占位图时报 `ICON_PLACEHOLDER`，未确认退出码 3。权限 `developer-product:read/write`；离线 `tests/devproduct-icon.test.ts`。
 
 - 图标 ID 分类：`src/devproducts/products.ts`，SDK `classifyDeveloperProductIcon` 与类型 `DeveloperProductIconStatus`。`DeveloperProduct.iconStatus` / `devproduct list` 区分 `missing`（空或 0）、`placeholder`（已知占位图 ID 集合，目前 `88963008124478`）、`configured`（其他非空 ID，显示未验证）；保留非零原 ID，不额外请求缩略图、不新增权限，查询退出码不受图标状态影响。不得仅凭非空 ID 断言正常图标；清单不是官方完整默认 ID 表。离线 `tests/devproducts.test.ts`。
 
-- 接口、表解析、分页：`src/devproducts/products.ts`；diff 计划、确认码、执行与备份：`src/devproducts/sync.ts`；通用行解析 `parseRecordRows`：`src/localization/lua-table.ts`。
-- CLI：`src/cli/commands/devproducts.ts`，命令 `devproduct list <游戏>`、`devproduct sync <游戏...> --source <rbxm> [--confirm <token>]`；SDK 导出：`src/index.ts`。
-- 来源为 Studio `项目文档/开发者产品` 的 `{ en, zh, price }` 行，单向推送；按 en 匹配改价，匹配不上先复用表外商品（ProductId 升序）再新建；重名或列表拉不全则拒绝该宇宙。
+- `src/studio/community-mcp.ts` 通过第三方 MCP 选择唯一 Edit 会话，`src/studio/table.ts` 读取编辑器源码、临时克隆 require、比较原文并写后核验。仅对可信纯数据模块使用。改动记录 `src/studio/changelog.ts` 共用这套读写并先校验历史格式。
+- `rbx game-devproduct` 输出专项指引。项目使用已有购买模块和商品 Key，禁止硬编码 ProductId。配置为 `ReplicatedStorage.DevProducts` 字典，值为 name、cnName、price。Key 和字段校验见 `src/devproducts/table.ts`。
+- CLI `src/cli/commands/devproducts.ts` 支持 list/set/remove/sync/icon。--place 指 Studio，--universe 指云端。set 增量同步当前宇宙，remove 仅移除本地定义，sync 全量推送。--dry-run 不写入。写入会重排整个配置表，不保存或发布。
+- 云端接口及分页见 `src/devproducts/products.ts`，计划与执行见 `src/devproducts/sync.ts`。按英文名匹配改价，未匹配的先复用完整表以外的商品（ProductId 升序）再创建。重名或列表不全拒绝该宇宙。
 - 出现 reuse 时整批不写，返回 `confirmation_required` + `confirmToken` + `agentInstruction`，退出码 6；确认码绑定表与云端快照，变化即失效。写后回读最终一致，不符时按 READBACK_DELAYS_MS 重读（只重读不重写）。权限 `developer-product:read/write`。
 - 离线：`tests/devproducts.test.ts`；真实写：`scripts/devproducts-smoke.ts`，环境变量 `RBX_LIVE_DEVPRODUCTS_UNIVERSE`，命令 `npm run test:live:devproducts`。备份：应用数据目录 `devproduct-backups/`。
 

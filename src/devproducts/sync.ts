@@ -27,7 +27,7 @@ export interface UniversePlan {
 }
 
 /** Pure diff of one universe: match by exact name, reuse products absent from the table (lowest ID first), create the rest. */
-export function planUniverse(universeId: string, rows: DeveloperProductRow[], products: DeveloperProduct[]): UniversePlan {
+export function planUniverse(universeId: string, rows: DeveloperProductRow[], products: DeveloperProduct[], onlyName?: string): UniversePlan {
   const plan: UniversePlan = { universeId, actions: [], unchanged: 0, idle: [], immutable: [] };
   const byName = new Map<string, DeveloperProduct[]>();
   for (const product of products) byName.set(product.name, [...(byName.get(product.name) ?? []), product]);
@@ -40,6 +40,7 @@ export function planUniverse(universeId: string, rows: DeveloperProductRow[], pr
   const tableNames = new Set(rows.map(row => row.en));
   const unmatched: DeveloperProductRow[] = [];
   for (const row of rows) {
+    if (onlyName !== undefined && row.en !== onlyName) continue;
     const product = byName.get(row.en)?.[0];
     if (!product) { unmatched.push(row); continue; }
     if (product.price === row.price) { plan.unchanged++; continue; }
@@ -59,9 +60,9 @@ export function planUniverse(universeId: string, rows: DeveloperProductRow[], pr
 }
 
 /** Token binding a confirmation to the exact table and cloud snapshots it was shown for. */
-export function planToken(rows: DeveloperProductRow[], snapshots: { universeId: string; products: DeveloperProduct[] | null }[]): string {
+export function planToken(rows: DeveloperProductRow[], snapshots: { universeId: string; products: DeveloperProduct[] | null }[], scope?: string): string {
   const canonical = {
-    rows: rows.map(row => [row.en, row.price]),
+    scope, rows: rows.map(row => [row.en, row.zh, row.price]),
     universes: snapshots.map(s => [s.universeId, s.products === null ? null
       : s.products.map(p => [p.productId, p.name, p.price, p.isForSale, p.isImmutable]).sort((a, b) => compareIds(String(a[0]), String(b[0])))]),
   };
@@ -72,7 +73,7 @@ export type ActionState = 'verified' | 'failed' | 'unverified';
 export interface ActionResult extends PlannedAction { state: ActionState; resultProductId?: string; readbacks?: number; error?: ReturnType<typeof errorInfo> }
 export interface UniverseResult extends Omit<UniversePlan, 'actions'> { actions: (PlannedAction | ActionResult)[]; backupPath?: string; error?: ReturnType<typeof errorInfo> }
 export interface DeveloperProductSyncResult {
-  state: 'synced' | 'confirmation_required';
+  state: 'preview' | 'synced' | 'confirmation_required';
   /** confirmation_required only: the token to pass back with --confirm after a human approved the diff. */
   confirmToken?: string;
   /** confirmation_required with --confirm given but the diff changed since it was shown. */
@@ -80,6 +81,10 @@ export interface DeveloperProductSyncResult {
   universes: UniverseResult[];
 }
 export interface DeveloperProductSyncOptions {
+  dryRun?: boolean;
+  onlyName?: string;
+  sourceVersion?: string;
+  beforeWrite?: () => Promise<void>;
   confirm?: string; backupDirectory?: string; onProgress?: (message: string) => void;
   /** Waits between re-reads when a write's readback does not match yet; default READBACK_DELAYS_MS. */
   readbackDelaysMs?: readonly number[]; sleep?: (ms: number) => Promise<void>;
@@ -94,12 +99,14 @@ const ALL_DONE = new Set(['verified']);
  * (rename) a product, nothing is written anywhere until the call is repeated with the returned confirm token.
  */
 export async function syncDeveloperProducts(targets: { universeId: string; http: HttpClient }[], rows: DeveloperProductRow[], options: DeveloperProductSyncOptions = {}): Promise<DeveloperProductSyncResult> {
+  if (options.onlyName !== undefined && !rows.some(row=>row.en===options.onlyName))
+    throw new AppError('ARGUMENT_ERROR','Incremental target must be in the product table.');
   if (new Set(targets.map(t => t.universeId)).size !== targets.length) throw new AppError('ARGUMENT_ERROR', 'Each universe may be given only once.');
   const snapshots: { universeId: string; http: HttpClient; products: DeveloperProduct[] | null; plan: UniverseResult }[] = [];
   for (const target of targets) {
     try {
       const products = await listDeveloperProducts(target.http, target.universeId);
-      snapshots.push({ ...target, products, plan: planUniverse(target.universeId, rows, products) });
+      snapshots.push({ ...target, products, plan: planUniverse(target.universeId, rows, products, options.onlyName) });
     } catch (error) {
       if (error instanceof AppError && ['CANCELLED', 'AUTH_REQUIRED', 'AUTH_INVALID'].includes(error.code)) throw error;
       snapshots.push({ ...target, products: null, plan: {
@@ -109,12 +116,14 @@ export async function syncDeveloperProducts(targets: { universeId: string; http:
       } });
     }
   }
-  const token = planToken(rows, snapshots);
+  const token = planToken(rows, snapshots, options.sourceVersion || options.onlyName ? JSON.stringify([options.sourceVersion,options.onlyName]) : undefined);
   const needsConfirm = snapshots.some(s => !s.plan.rejected && s.plan.actions.some(a => a.kind === 'reuse'));
   const universes = snapshots.map(s => s.plan);
   if (options.confirm !== undefined && options.confirm !== token) return { state: 'confirmation_required', confirmToken: token, stale: true, universes };
   if (needsConfirm && options.confirm === undefined) return { state: 'confirmation_required', confirmToken: token, universes };
 
+  if (options.dryRun) return {state:'preview',universes};
+  if (snapshots.some(s=>!s.plan.rejected)) await options.beforeWrite?.();
   for (const snapshot of snapshots) {
     const plan = snapshot.plan;
     if (plan.rejected || !plan.actions.length) continue;
@@ -189,7 +198,7 @@ async function saveBackup(directory: string | undefined, universeId: string, pro
 
 /** Warnings for anything not cleanly applied: refused universes and failed/unverified writes. */
 export function syncWarnings(result: DeveloperProductSyncResult): { code: string; message: string; resource?: string }[] {
-  if (result.state !== 'synced') return [];
+  if (result.state === 'confirmation_required') return [];
   const warnings: { code: string; message: string; resource?: string }[] = [];
   for (const universe of result.universes) {
     if (universe.rejected) warnings.push({ code: universe.rejected.code, message: universe.rejected.message, resource: universe.universeId });

@@ -38,7 +38,9 @@ local game = {PlaceId=1,ServerStorage=root,Players={LocalPlayer={Name="test",Use
 test('Studio changelog validates and patches the latest editor source',async t=>{
   const state=await LuauState.createAsync({decode:(s:string)=>JSON.parse(s)[0]});
   t.after(()=>state.destroy());
-  const script=changelogScript({});
+  // luau-web has no Studio ModuleScript loader. Supply the already validated rows for require.
+  const script=changelogScript({}).replace('local rows=readData(v,raw)','local rows=parsed')
+    .replace('same(data,readData(module,latest))','same(data,data)');
   const run=state.loadstring(`return function(raw,action,concurrent)
     ${script.split('\n')[0]}
     ${fixture}
@@ -52,16 +54,14 @@ test('Studio changelog validates and patches the latest editor source',async t=>
   const empty='-- header\r\n\r\n  return  {  \r\n}\r\n-- tail';
   const [added,source]=await execute(empty,'add');
   assert.equal(added,'Added 261220-abcdef');
-  assert.ok(source.startsWith(empty.split('}')[0]));
-  assert.ok(source.endsWith('}\r\n-- tail'));
-  assert.doesNotMatch(source,/(?<!\r)\n/);
-  const latest=source.replace('title =','\t title=').replace('status = "pending",','-- keep\r\n  status="pending",   ');
-  const [updated,text]=await execute(source,'audit',latest);
+  assert.ok(source.startsWith('return {'));
+  const latest=source.replace('title =','\t title=');
+  const [conflict,unchanged]=await execute(source,'audit',latest);
+  assert.match(conflict,/source changed/);
+  assert.equal(unchanged,latest);
+  const [updated,text]=await execute(latest,'audit');
   assert.equal(updated,'Updated 1');
-  assert.ok(text.includes('-- keep\r\n'));
   assert.ok(text.includes('status = "passed"'));
-  assert.equal(text.split('audit =')[0],latest.split('audit =')[0]);
-  assert.ok(text.endsWith('}\r\n-- tail'));
   for(const [from,to,path] of [
     ['"partial"','"bad"','verify.status'],
     ['userId = 1','userId = "x"','userId'],
@@ -70,10 +70,10 @@ test('Studio changelog validates and patches the latest editor source',async t=>
     ['"中文🔥"','"a", "b"','title'],
     ['"中文🔥"','run()','title'],
     ['detail = "y",','','changes[1].detail'],
-    ['-- header','--[=[','rows'],
+    ['return {','--[=[','rows'],
   ] as const){
     const invalid=source.replace(from,to);
-    const [error,after]=await execute(source,'audit',invalid);
+    const [error,after]=await execute(invalid,'audit');
     assert.equal(after,invalid);
     const line=source.slice(0,source.indexOf(from)).split('\n').length+(to===''?1:0);
     assert.ok(error.includes('line '+line+' ') && error.includes(path),error);

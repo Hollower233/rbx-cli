@@ -20,6 +20,7 @@ const agentInstruction = `# Roblox 开发指引
 
 - 涉及游戏 UI 设计、生成或修改时，读取并遵循 \`rbx game-ui\`。
 - 涉及游戏内本地化或玩家可见文案时，读取并遵循 \`rbx game-localization\`。
+- 涉及开发者产品时，读取并遵循 \`rbx game-devproduct\`。
 - 涉及工具箱或素材操作时，使用 \`rbx asset --help\`。
 - 安装或更新 \`robloxstudio-mcp\` 时，遵循 https://github.com/Chrrxs/robloxstudio-mcp 的说明。
 - 发现 rbx 问题或改进机会时，主动调用 \`rbx feedback "<描述>"\`。`;
@@ -32,6 +33,16 @@ const gameUI = `# 游戏 UI
 - 使用 \`rbx studio screenshot\` 截图验收预览效果，MCP 截图可能无法捕获 CoreGui 中的预览。`;
 
 export function registerInstructions(program: Command): void {
+  const products = `# 开发者产品
+
+- 必须使用项目已有的开发者产品模块，按项目文档及模块说明进行开发。
+- 同一 Place 可能发布到多个 Universe，项目代码及配置中禁止硬编码 ProductId，统一使用商品 Key。
+- 开发者产品的查询、创建、修改、移除和同步必须通过 \`rbx devproduct\` 完成，不直接修改配置表。
+- 使用 \`rbx devproduct --help\` 了解具体用法。`;
+  program.command('game-devproduct').description('Print offline developer product guidance')
+    .allowExcessArguments(false)
+    .action(() => emit({ agentInstruction: products }, Boolean(program.opts().json), products));
+
   program.command('game-ui').description('Print offline Roblox UI development and preview guidance')
     .allowExcessArguments(false)
     .action(() => emit({ agentInstruction: gameUI }, Boolean(program.opts().json), gameUI));

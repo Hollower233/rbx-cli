@@ -8,6 +8,7 @@
 - **搜索、收藏和启动游戏** · 用 `rbx game search` 搜公开游戏，为收藏设置中文昵称，再用 `rbx play` 启动 Roblox Player（Windows）。
 - 💾 **管理玩家数据** · 查存档历史和排行榜，跨游戏复制 ProfileService 存档，批量清档。
 - 🚀 **日常运营** · 封禁和解封玩家，调整群组角色，管理游戏内配置、A/B 实验、开发者产品和体验订阅商品。
+- **开发者产品** · 运行 `rbx game-devproduct` 查看项目规范。使用 `rbx devproduct set --place` 维护 Studio 配置并同步当前宇宙，跨宇宙发布前用 `rbx devproduct sync --place <id> --universe <游戏...> --dry-run` 核对差异。
 - 📅 **管理活动和徽章** · 创建、查询、修改和删除游戏活动。查询体验的免费徽章额度，并上传图标创建徽章。
 - 🔑 **管理个人 API Key** · 查询、创建、复制、编辑和删除 Key，修改权限或重新生成密钥。CLI 用 Windows DPAPI 保存新生成的密钥。
 - 🌐 **同步本地化** · 管理 18 种语言的游戏标题和简介，用 DeepSeek 补齐 Studio 原生本地化表，译文随 Place 发布。

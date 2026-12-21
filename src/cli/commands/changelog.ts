@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Command } from 'commander';
 import { AppError, id } from '../../core/errors.js';
-import { withStudioEditSession } from '../../studio/mcp.js';
+import { withCommunityEdit } from '../../studio/community-mcp.js';
 import { changelogScript } from '../../studio/changelog.js';
 import { emit } from '../output.js';
 
@@ -91,7 +91,7 @@ export function registerChangelog(program: Command, signal: AbortSignal) {
   const root = program.command('changelog').description('项目改动记录（Studio Edit，北京时间）');
   async function run(action: string, place: string, params: object) {
     const code = changelogScript({action,place:id(place),...params});
-    const data = await withStudioEditSession(place,signal,session => session.execute(code,60000)) as Response;
+    const data = await withCommunityEdit(place,signal,execute => execute(code)) as Response;
     if (data?.error) throw new AppError('STORAGE_ERROR',data.error);
     if (data?.message) return emit(data,!!program.opts().json,data.message);
     if (!Array.isArray(data?.rows)) throw new AppError('INVALID_RESPONSE','Unknown Studio result. Check list before retrying.');

@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import {
-  HttpClient, classifyDeveloperProductIcon, createDeveloperProduct, getDeveloperProduct, listDeveloperProducts, parseDeveloperProductSource, parseDeveloperProductTable, planUniverse,
+  HttpClient, classifyDeveloperProductIcon, createDeveloperProduct, getDeveloperProduct, listDeveloperProducts, planUniverse,
   syncDeveloperProducts, type DeveloperProduct, type DeveloperProductRow,
 } from '../src/index.js';
-import { writeRbxm } from '../src/localization/rbxm.js';
+
 
 interface Fake { productId: number; name: string; price: number; isForSale: boolean; isImmutable?: boolean; regional?: boolean; description?: string }
 const wire = (p: Fake, universeId = 123) => ({
@@ -113,20 +113,6 @@ test('list fails on a failed page or a repeated token instead of returning a par
   await assert.rejects(listDeveloperProducts(cloud(Array.from({ length: 150 }, (_, i) => ({ productId: i + 1, name: `P${i}`, price: 1, isForSale: true })), { repeatToken: true }).http, '123'), { code: 'INVALID_RESPONSE' });
 });
 
-test('table parser accepts { en, zh, price } rows and rejects bad tables', () => {
-  assert.deepEqual(parseDeveloperProductSource('-- header\nreturn {\n\t{ en = "Example Boost", zh = "示例加成", price = 19 },\n\t{ price = 49; en = "Example Refill", zh = "" };\n}\n'),
-    [{ en: 'Example Boost', zh: '示例加成', price: 19 }, { en: 'Example Refill', zh: '', price: 49 }]);
-  for (const bad of [
-    'return { { en = "A", zh = "甲", price = 1 }, { en = "A", zh = "乙", price = 2 } }',
-    'return { { en = "", zh = "甲", price = 1 } }', 'return { { en = " A", zh = "甲", price = 1 } }',
-    'return { { en = "A", zh = "甲", price = 0 } }', 'return { { en = "A", zh = "甲", price = 1.5 } }',
-    'return { { en = "A", zh = "甲", price = "19" } }', 'return { { en = "A", zh = "甲", price = 1, id = 3 } }',
-    'return { { en = "A", price = 1 } }', 'return { { en = "A", en = "B", zh = "甲", price = 1 } }', 'return {}',
-  ]) assert.throws(() => parseDeveloperProductSource(bad), { code: 'ARGUMENT_ERROR' }, bad);
-  const file = writeRbxm([{ className: 'ModuleScript', name: '开发者产品', source: 'return { { en = "A", zh = "甲", price = 5 } }', children: [] }]);
-  assert.deepEqual(parseDeveloperProductTable(file), [{ en: 'A', zh: '甲', price: 5 }]);
-});
-
 test('plan: match by exact name, update only changed prices, reuse lowest-ID products not in the table, create the rest', () => {
   const plan = planUniverse('123', rows(['Keep', 19], ['Same', 49], ['New A', 99], ['New B', 199], ['New C', 5]), [
     product('30', 'Old Z', 1), product('10', 'Keep', 15), product('20', 'Same', 49), product('5', 'keep', 1, { isImmutable: true }),
@@ -214,7 +200,33 @@ test('failed and uncertain writes are reported, not retried, and later actions c
   assert.equal(fake.writes().length, 3);
 });
 
-const preload = `globalThis.fetch = async (url, init) => {
+// Route MCP stdio to a fake child. Any Studio write in a preview or unconfirmed diff fails.
+const preload = `
+import child from 'node:child_process';
+import { syncBuiltinESMExports } from 'node:module';
+import { PassThrough } from 'node:stream';
+import { EventEmitter } from 'node:events';
+const original = child.spawn;
+child.spawn = (command,args,options) => {
+  if (!args[0]?.includes('robloxstudio-mcp')) return original(command,args,options);
+  const proc=Object.assign(new EventEmitter(),{stdin:new PassThrough(),stdout:new PassThrough(),kill(){}});
+  proc.stdin.on('data',chunk=>{
+    const req=JSON.parse(chunk.toString());
+    if (!req.id) return;
+    let data={};
+    if (req.params.name==='get_connected_instances') data={instances:[{placeId:42,id:'test',peers:{edit:'peer'}}]};
+    if (req.params.name==='execute_luau') {
+      const {code,instance_id,target}=req.params.arguments;
+      if(instance_id!=='test'||target!=='edit'||!code.includes('return {universeId=')) throw Error('unexpected Studio write or target');
+      data={success:true,returnValue:JSON.stringify({missing:false,source:'fixture',universeId:'123',
+        data:{Dup:{name:'Dup',cnName:'甲',price:5},Brand_New:{name:'Brand New',cnName:'新',price:9}}})};
+    }
+    proc.stdout.write(JSON.stringify({id:req.id,result:{structuredContent:data}})+String.fromCharCode(10));
+  });
+  return proc;
+};
+syncBuiltinESMExports();
+globalThis.fetch = async (url, init) => {
   const u = new URL(url);
   if (u.pathname.endsWith('/creator')) return Response.json({ developerProducts: [
     { productId: 1, name: 'Old', description: '', iconImageAssetId: 0, universeId: 123, isForSale: true, isImmutable: false, priceInformation: { defaultPriceInRobux: 5, enabledFeatures: [] } },
@@ -228,30 +240,18 @@ function cli(args: string[], json = true) {
     encoding: 'utf8', env: { ...process.env, ROBLOX_API_KEY: 'fictional-key' }, timeout: 10000,
   });
 }
-test('CLI list emits all products; sync with reuse exits 6 with confirm token and agent instruction', async () => {
-  const listed = cli(['list', '123']);
+test('CLI list emits all products', async () => {
+  const listed = cli(['list', '--universe', '123']);
   assert.equal(listed.status, 0, listed.stdout + listed.stderr);
   assert.equal(JSON.parse(listed.stdout).data.count, 3);
   assert.deepEqual(JSON.parse(listed.stdout).data.products.map((p: DeveloperProduct) => [p.iconImageAssetId, p.iconStatus]),
     [[null, 'missing'], ['88963008124478', 'placeholder'], ['999', 'configured']]);
-  const human = cli(['list', '123'], false);
+  const human = cli(['list', '--universe', '123'], false);
   assert.equal(human.status, 0, human.stdout + human.stderr);
   assert.match(human.stdout, /REGIONAL\tICON\tNAME/);
   assert.match(human.stdout, /未配置\tOld/);
   assert.match(human.stdout, /已知占位图\tDup/);
   assert.match(human.stdout, /已配置（显示未验证）\tConfigured/);
-  const dir = await mkdtemp(join(tmpdir(), 'rbx-dp-cli-'));
-  try {
-    const source = join(dir, '开发者产品.rbxm');
-    await writeFile(source, writeRbxm([{ className: 'ModuleScript', name: '开发者产品', source: 'return { { en = "Dup", zh = "", price = 5 }, { en = "Brand New", zh = "新", price = 9 } }', children: [] }]));
-    const result = cli(['sync', '123', '--source', source]);
-    assert.equal(result.status, 6, result.stdout + result.stderr);
-    const out = JSON.parse(result.stdout);
-    assert.equal(out.status, 'confirmation_required');
-    assert.match(out.data.confirmToken, /^[0-9a-f]{12}$/);
-    assert.match(out.data.agentInstruction, /--confirm/);
-    assert.equal(out.data.universes[0].actions[0].kind, 'reuse');
-  } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
 test('lagging readback is re-read with delays until it matches; writes are never repeated', async () => {
@@ -273,4 +273,41 @@ test('readback that never matches ends unverified after 5 reads without another 
   assert.match(action.error!.message, /after 5 reads/);
   assert.deepEqual(waits, [1000, 2000, 3000, 5000]);
   assert.equal(fake.writes().length, 1);
+});
+
+test('incremental sync protects other configured products and gates Studio writes', async () => {
+  const fake = cloud([{ productId:1,name:'Keep',price:10,isForSale:true }]);
+  const targets = [{universeId:'123',http:fake.http}];
+  const table = rows(['Keep',99],['New',3]);
+  let count=0;
+  const options={onlyName:'New',beforeWrite:async()=>{count++}};
+  const preview=await syncDeveloperProducts(targets,table,{...options,dryRun:true});
+  assert.equal(preview.state,'preview');
+  assert.deepEqual(preview.universes[0]!.actions.map(a=>a.kind),['create']);
+  assert.equal(count,0);
+  const pending=await syncDeveloperProducts(targets,rows(['New',3]),options);
+  assert.equal(pending.state,'confirmation_required');
+  assert.equal(count,0);
+  await assert.rejects(syncDeveloperProducts(targets,table,{...options,beforeWrite:async()=>{throw Error('conflict')}}));
+  assert.equal(fake.writes().length,0);
+  await syncDeveloperProducts(targets,table,options);
+  assert.equal(count,1);
+  assert.equal(fake.writes().length,1);
+});
+
+test('compiled CLI gates reuse, previews a single item and refuses obsolete input',()=>{
+  const pending=cli(['sync','--place','42','--universe','123']);
+  assert.equal(pending.status,6,pending.stdout+pending.stderr);
+  const out=JSON.parse(pending.stdout);
+  assert.equal(out.status,'confirmation_required');
+  assert.match(out.data.confirmToken,/^[0-9a-f]{12}$/);
+  assert.match(out.data.agentInstruction,/--confirm/);
+  assert.equal(out.data.universes[0].actions[0].kind,'reuse');
+  const preview=cli(['set','--place','42','--key','Dup','--price','15','--dry-run']);
+  assert.equal(preview.status,0,preview.stdout+preview.stderr);
+  const data=JSON.parse(preview.stdout).data;
+  assert.equal(data.key,'Dup');
+  assert.equal(data.state,'preview');
+  assert.deepEqual(data.universes[0].actions.map((a:{kind:string})=>a.kind),['update']);
+  assert.notEqual(cli(['sync','123','--source','old.rbxm']).status,0);
 });

@@ -1,12 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { CredentialStore, HttpClient, defaultHome, listDeveloperProducts, updateDeveloperProduct, type DeveloperProduct } from '../src/index.js';
+import { syncDeveloperProducts, CredentialStore, HttpClient, defaultHome, listDeveloperProducts, updateDeveloperProduct, type DeveloperProduct } from '../src/index.js';
 import { id } from '../src/core/errors.js';
-import { luaString } from '../src/localization/lua-table.js';
-import { writeRbxm } from '../src/localization/rbxm.js';
 
 // Explicit real write test against a development universe. Developer products cannot be deleted, so the
 // test keeps at most one permanent product named "ZZ CLI Test ..." and reuses it on later runs.
@@ -15,13 +10,10 @@ if (!universeId) throw new Error('Set RBX_LIVE_DEVPRODUCTS_UNIVERSE explicitly t
 id(universeId);
 const http = new HttpClient({ apiKey: await new CredentialStore(defaultHome()).get() });
 const PREFIX = 'ZZ CLI Test';
-const dir = await mkdtemp(join(tmpdir(), 'rbx-dp-smoke-'));
-
-async function table(name: string, rows: { name: string; price: number }[]): Promise<string> {
-  const path = join(dir, `${name}.rbxm`);
-  const source = `return {\n${rows.map(r => `\t{ en = ${luaString(r.name)}, zh = "", price = ${r.price} },\n`).join('')}}\n`;
-  await writeFile(path, writeRbxm([{ className: 'ModuleScript', name: '开发者产品', source, children: [] }]));
-  return path;
+async function sync(rows: { name:string; price:number }[], confirm?:string) {
+  const data = await syncDeveloperProducts([{universeId:universeId!,http}],
+    rows.map(r=>({en:r.name,zh:'',price:r.price})),{confirm});
+  return {status:data.state==='confirmation_required'?6:0,out:{data,status:data.state}};
 }
 function cli(args: string[]): { status: number | null; out: { status: string; data: any; warnings: unknown[] } } {
   const child = spawnSync(process.execPath, ['dist/cli/main.js', '--json', 'devproduct', ...args], { encoding: 'utf8', timeout: 600000 });
@@ -35,7 +27,7 @@ const before = await listDeveloperProducts(http, universeId);
 const steps: Record<string, unknown> = {};
 try {
   // 1. Full pagination is stable and matches the CLI.
-  const listed = cli(['list', universeId]);
+  const listed = cli(['list', '--universe', universeId]);
   assert.equal(listed.status, 0, JSON.stringify(listed.out));
   assert.equal(listed.out.data.count, before.length);
   assert.equal(new Set(before.map(p => p.name)).size, before.length, 'Universe has duplicate names; sync would refuse it.');
@@ -45,10 +37,10 @@ try {
   // 2. Price update and restore, applied immediately without confirmation.
   const target = before.find(p => !p.isImmutable && !p.name.startsWith(PREFIX)) ?? before[0]!;
   const bumped = rowsOf(before).map(r => r.name === target.name ? { ...r, price: r.price + 1 } : r);
-  const update = cli(['sync', universeId, '--source', await table('update', bumped)]);
+  const update = await sync(bumped);
   assert.equal(update.status, 0, JSON.stringify(update.out));
   assert.deepEqual(states(update.out.data), ['update:verified']);
-  const restore = cli(['sync', universeId, '--source', await table('restore', rowsOf(before))]);
+  const restore = await sync(rowsOf(before));
   assert.equal(restore.status, 0, JSON.stringify(restore.out));
   assert.deepEqual(states(restore.out.data), ['update:verified']);
   steps.priceRoundTrip = target.name;
@@ -57,7 +49,7 @@ try {
   let leftover = before.find(p => p.name.startsWith(PREFIX));
   if (!leftover) {
     const name = `${PREFIX} ${Date.now()}`;
-    const created = cli(['sync', universeId, '--source', await table('create', [...rowsOf(before), { name, price: 5 }])]);
+    const created = await sync([...rowsOf(before), { name, price: 5 }]);
     assert.equal(created.status, 0, JSON.stringify(created.out));
     assert.deepEqual(states(created.out.data), ['create:verified']);
     leftover = (await listDeveloperProducts(http, universeId)).find(p => p.name === name)!;
@@ -68,20 +60,20 @@ try {
   const current = await listDeveloperProducts(http, universeId);
   const reusedName = `${PREFIX} ${Date.now()} R`;
   const reuseRows = [...rowsOf(current.filter(p => p.productId !== leftover!.productId)), { name: reusedName, price: 6 }];
-  const reuseTable = await table('reuse', reuseRows);
-  const pending = cli(['sync', universeId, '--source', reuseTable]);
+  const reuseTable = reuseRows;
+  const pending = await sync(reuseTable);
   assert.equal(pending.status, 6, JSON.stringify(pending.out));
   assert.equal(pending.out.status, 'confirmation_required');
   assert.deepEqual(states(pending.out.data), ['reuse:-']);
-  const wrong = cli(['sync', universeId, '--source', reuseTable, '--confirm', '000000000000']);
+  const wrong = await sync(reuseTable, '000000000000');
   assert.equal(wrong.status, 6);
   assert.equal(wrong.out.data.stale, true);
-  const changedTable = await table('reuse-changed', reuseRows.map(r => r.name === reusedName ? { ...r, price: 7 } : r));
-  const stale = cli(['sync', universeId, '--source', changedTable, '--confirm', pending.out.data.confirmToken]);
+  const changedTable = reuseRows.map(r => r.name === reusedName ? { ...r, price: 7 } : r);
+  const stale = await sync(changedTable, pending.out.data.confirmToken);
   assert.equal(stale.status, 6);
   assert.equal(stale.out.data.stale, true);
   assert.equal((await listDeveloperProducts(http, universeId)).find(p => p.productId === leftover!.productId)?.name, leftover.name, 'Nothing written before confirmation');
-  const confirmed = cli(['sync', universeId, '--source', reuseTable, '--confirm', pending.out.data.confirmToken]);
+  const confirmed = await sync(reuseTable, pending.out.data.confirmToken);
   assert.equal(confirmed.status, 0, JSON.stringify(confirmed.out));
   assert.deepEqual(states(confirmed.out.data), ['reuse:verified']);
   steps.reused = { productId: leftover.productId, from: leftover.name, to: reusedName };
@@ -93,7 +85,6 @@ try {
     if (now && !now.name.startsWith(PREFIX) && now.price !== original.price) await updateDeveloperProduct(http, universeId, original.productId, { price: original.price! });
   }
   for (const test of after.filter(p => p.name.startsWith(PREFIX) && p.isForSale)) await updateDeveloperProduct(http, universeId, test.productId, { isForSale: false });
-  await rm(dir, { recursive: true, force: true });
 }
 const final = await listDeveloperProducts(http, universeId);
 for (const original of before.filter(p => !p.name.startsWith(PREFIX))) assert.equal(final.find(p => p.productId === original.productId)?.price, original.price);
