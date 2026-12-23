@@ -192,6 +192,15 @@ export async function closeStudio(system: StudioSystem, sessions: StudioProcess[
   return [...results.values()];
 }
 
+/** Quote one Windows command-line argument using CreateProcess rules. */
+export function quoteWindowsArg(arg: string): string {
+  if (!arg.length) return '""';
+  if (!/[\s"]/.test(arg)) return arg;
+  return `"${arg.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1')}"`;
+}
+function psSingleQuote(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`;
+}
 function powershell(script: string): Promise<string> {
   return new Promise((resolvePromise, reject) => {
     execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8; ${script}`], { windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => {
@@ -233,6 +242,16 @@ export function windowsStudioSystem(): StudioSystem {
       });
     },
     async launch(executable, args) {
+      // Launch via WMI Win32_Process.Create so the GUI process is NOT inside the caller's Job Object
+      // (otherwise hosts that use JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE terminate Studio when rbx exits).
+      const commandLine = [executable, ...args].map(quoteWindowsArg).join(' ');
+      try {
+        const out = await powershell(`$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = ${psSingleQuote(commandLine)} }; [pscustomobject]@{ code = [int]$r.ReturnValue; pid = [int]$r.ProcessId } | ConvertTo-Json -Compress`);
+        const parsed = JSON.parse(out.trim()) as { code?: number; pid?: number };
+        if (parsed.code === 0 && typeof parsed.pid === 'number' && parsed.pid > 0) return parsed.pid;
+      } catch {
+        // Fall back to direct detached spawn if WMI is unavailable or blocked.
+      }
       const child = spawn(executable, args, { detached: true, stdio: 'ignore', windowsHide: false });
       const pid = await new Promise<number>((resolvePromise, reject) => {
         child.once('error', () => reject(new AppError('STUDIO_NOT_FOUND', `Cannot start ${executable}.`)));
