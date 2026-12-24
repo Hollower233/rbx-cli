@@ -29,6 +29,7 @@ const gameUI = `# 游戏 UI
 
 - 遵循项目 UI 开发规范，使用已有 UI 框架与组件构建界面，不在 game.StarterGui 创建 UI 实例。
 - 手机端优先，保证多设备适配。
+- 让布局、图标与状态自明；文案保持极简、零冗余，仅呈现视觉无法替代的关键信息。
 - 使用 game.ServerStorage.StudioUIPreview 实现编辑态预览，复用正式 UI，确保无需试玩即可预览各界面及其关键状态，随 UI 改动同步维护。
 - 使用 \`rbx studio screenshot\` 截图验收预览效果，MCP 截图可能无法捕获 CoreGui 中的预览。`;
 

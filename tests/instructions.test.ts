@@ -33,6 +33,7 @@ test('game-ui provides standalone UI guidance independently of the working direc
   assert.doesNotMatch(plain, /参考图/);
   for (const rule of [
     '使用已有 UI 框架与组件', '不在 game.StarterGui 创建 UI 实例', '手机端优先',
+    '让布局、图标与状态自明', '文案保持极简、零冗余', '仅呈现视觉无法替代的关键信息',
     'game.ServerStorage.StudioUIPreview', '复用正式 UI', 'rbx studio screenshot', 'CoreGui',
   ]) {
     assert.ok(plain.includes(rule), rule);
