@@ -423,12 +423,27 @@ static class StudioGuard {
             }));
         } catch { } // Diagnostics must not prevent startup.
     }
+    static int RunScheduled(string node, string worker) {
+        if (!String.Equals(Path.GetFileName(node), "node.exe", StringComparison.OrdinalIgnoreCase) ||
+            !String.Equals(Path.GetFileName(worker), "scheduled-rbx.mjs", StringComparison.OrdinalIgnoreCase) ||
+            !File.Exists(node) || !File.Exists(worker)) return 2;
+        using (var p = Process.Start(new ProcessStartInfo(node, "\"" + worker + "\" scheduled") {
+            WorkingDirectory = Path.GetDirectoryName(worker),
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        })) {
+            if (p == null) return 1;
+            p.WaitForExit();
+            return p.ExitCode;
+        }
+    }
     [STAThread] static int Main(string[] args) {
         try {
             if (args.Length == 1 && args[0] == "snapshot") Snapshot();
             else if (args.Length == 1 && args[0] == "close") CloseBatch();
             else if (args.Length == 1 && args[0] == "enable") Output(Enable());
             else if (args.Length == 2 && args[0] == "watch") return Listen(args[1], false);
+            else if (args.Length == 3 && args[0] == "scheduled") return RunScheduled(args[1], args[2]);
             else if (args.Length == 2 && (args[0] == "daemon" || args[0] == "daemon-direct")) {
                 DirectLaunch = args[0] == "daemon-direct";
                 Startup("entry", args[1], 0);

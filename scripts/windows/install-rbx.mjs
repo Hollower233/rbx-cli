@@ -265,7 +265,16 @@ $service.Connect()
 $folder = $service.GetFolder('\')
 $id = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $name = $env:RBX_TASK_NAME
-$arguments = '"' + $env:RBX_INSTALL_WORKER + '" scheduled'
+$root = $env:RBX_INSTALL_ROOT
+$build = $null
+$currentFile = Join-Path $root 'current'
+if ([IO.File]::Exists($currentFile)) {
+    $rawBuild = [IO.File]::ReadAllText($currentFile).Trim()
+    if ($rawBuild -match '^[1-9][0-9]*$') { $build = $rawBuild }
+}
+$updateRelease = if ($build) { Join-Path $root "versions\$build" } else { $null }
+$updateHostExe = if ($updateRelease) { Join-Path $updateRelease 'dist\studio\StudioGuard.exe' } else { $null }
+$arguments = 'scheduled "' + $env:RBX_INSTALL_NODE + '" "' + $env:RBX_INSTALL_WORKER + '"'
 function Get-LastRun($task) {
     if ($task -and $task.LastRunTime.Year -gt 1900) { return $task.LastRunTime.ToUniversalTime().ToString('o') }
 }
@@ -277,8 +286,8 @@ function Read-UpdateTask {
     $valid = $task.Enabled -and $def.Settings.StartWhenAvailable -and
         !$def.Settings.DisallowStartIfOnBatteries -and !$def.Settings.StopIfGoingOnBatteries -and
         $def.Settings.MultipleInstances -eq 2 -and !$def.Settings.WakeToRun -and
-        $def.Actions.Count -eq 1 -and $action.Path -eq $env:RBX_INSTALL_NODE -and
-        $action.WorkingDirectory -eq $env:RBX_INSTALL_ROOT -and $action.Arguments -ceq $arguments -and $def.Triggers.Count -eq 2 -and
+        $def.Actions.Count -eq 1 -and $updateHostExe -and $action.Path -eq $updateHostExe -and
+        $action.WorkingDirectory -eq $root -and $action.Arguments -ceq $arguments -and $def.Triggers.Count -eq 2 -and
         $def.Principal.LogonType -eq 3 -and $def.Principal.RunLevel -eq 0
     $hourly = $false
     $login = $false
@@ -292,6 +301,7 @@ function Read-UpdateTask {
 }
 $state = Read-UpdateTask
 if ($env:RBX_TASK_REPAIR -eq '1' -and !$state.healthy) {
+    if (!$updateHostExe -or !(Test-Path -LiteralPath $updateHostExe -PathType Leaf)) { throw 'Update launcher missing' }
     $def = $service.NewTask(0)
     $def.Principal.UserId = $id
     $def.Principal.LogonType = 3
@@ -308,9 +318,9 @@ if ($env:RBX_TASK_REPAIR -eq '1' -and !$state.healthy) {
     $timer.StartBoundary = (Get-Date).AddHours(1).ToString('yyyy-MM-ddTHH:mm:ss')
     $timer.Repetition.Interval = 'PT1H'
     $action = $def.Actions.Create(0)
-    $action.Path = $env:RBX_INSTALL_NODE
+    $action.Path = $updateHostExe
     $action.Arguments = $arguments
-    $action.WorkingDirectory = $env:RBX_INSTALL_ROOT
+    $action.WorkingDirectory = $root
     $null = $folder.RegisterTaskDefinition($name, $def, 6, $id, $null, 3)
     $state = Read-UpdateTask
     if (!$state.healthy) { throw 'Task verification failed' }
@@ -482,7 +492,13 @@ foreach ($n in $name, $name.Replace('Update','Daemon')) {
     catch { if ($_.Exception.HResult -eq -2147024894) { continue }; throw }
     $action = $task.Definition.Actions.Item(1)
     if ($n -eq $name) {
-        if ($action.Arguments -ne ('"' + (Join-Path $root 'scheduled-rbx.mjs') + '" scheduled')) { throw 'Unexpected update task' }
+        $workerPath = Join-Path $root 'scheduled-rbx.mjs'
+        $isLegacy = $action.Arguments -eq ('"' + $workerPath + '" scheduled')
+        $isLauncher = $action.Path.StartsWith((Join-Path $root 'versions\'),[StringComparison]::OrdinalIgnoreCase) -and
+            $action.Path.EndsWith('\dist\studio\StudioGuard.exe',[StringComparison]::OrdinalIgnoreCase) -and
+            $action.Arguments.StartsWith('scheduled "') -and
+            $action.Arguments.EndsWith(' "' + $workerPath + '"')
+        if (!$isLegacy -and !$isLauncher) { throw 'Unexpected update task' }
     } elseif (!$action.Path.StartsWith((Join-Path $root 'versions\'),[StringComparison]::OrdinalIgnoreCase) -or
         !$action.Path.EndsWith('\dist\studio\StudioGuard.exe',[StringComparison]::OrdinalIgnoreCase)) { throw 'Unexpected daemon task' }
     $task.Enabled = $false

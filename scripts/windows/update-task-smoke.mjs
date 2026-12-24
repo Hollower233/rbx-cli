@@ -65,11 +65,12 @@ test('Windows scheduler repairs an isolated installation and retains diagnostics
     `], { windowsHide: true, encoding: 'utf8', env: { ...process.env, TEST_ROOT: root } });
   }
   try {
-    await mkdir(release, { recursive: true });
+    await mkdir(join(release, 'dist', 'studio'), { recursive: true });
     await writeFile(join(root, 'current'), '1');
     for (const file of ['install-rbx.mjs', 'rbx-launcher.cjs']) {
       await copyFile(new URL(file, import.meta.url), join(release, file));
     }
+    await copyFile(new URL('../../dist/studio/StudioGuard.exe', import.meta.url), join(release, 'dist', 'studio', 'StudioGuard.exe'));
     // Keep the actual scheduled entry point, substituting only GitHub's reply.
     const installer = join(release, 'install-rbx.mjs');
     await writeFile(installer, `globalThis.fetch = async () => Response.json({ tag_name: 'rbx-build-1' });\n` +
@@ -85,9 +86,23 @@ test('Windows scheduler repairs an isolated installation and retains diagnostics
     assert.equal((await updateStatus(root)).healthy, false);
     assert.ok((await repairUpdates(root, root)).healthy);
     await assert.rejects(readFile(link), { code: 'ENOENT' });
+    const actionPath = scheduler('$folder.GetTask($name).Definition.Actions.Item(1).Path').trim();
+    assert.equal(actionPath, join(release, 'dist', 'studio', 'StudioGuard.exe'));
     const initial = await updateStatus(root);
     assert.ok(initial.healthy && initial.workerPresent);
     assert.equal((await repairUpdates(root, root)).nextRun, initial.nextRun);
+    // Legacy tasks running node.exe directly flash a console window and must be migrated.
+    scheduler(`
+      $task = $folder.GetTask($name)
+      $def = $task.Definition
+      $action = $def.Actions.Item(1)
+      $action.Path = (Get-Command node.exe).Source
+      $action.Arguments = '"' + (Join-Path $env:TEST_ROOT 'scheduled-rbx.mjs') + '" scheduled'
+      $null = $folder.RegisterTaskDefinition($name, $def, 6, $def.Principal.UserId, $null, 3)
+    `);
+    assert.equal((await updateStatus(root)).healthy, false);
+    assert.ok((await repairUpdates(root, root)).healthy);
+    assert.equal(scheduler('$folder.GetTask($name).Definition.Actions.Item(1).Path').trim(), join(release, 'dist', 'studio', 'StudioGuard.exe'));
     scheduler('$folder.DeleteTask($name, 0)');
     assert.ok((await repairUpdates(root, root)).healthy);
     await assert.rejects(runUpdate(root, 'scheduled', async () => { throw new Error('offline'); }), /offline/);
