@@ -91,7 +91,7 @@ export function registerChangelog(program: Command, signal: AbortSignal) {
   const root = program.command('changelog').description('项目改动记录（Studio Edit，北京时间）');
   async function run(action: string, place: string, params: object) {
     const code = changelogScript({action,place:id(place),...params});
-    const data = await withCommunityEdit(place,signal,execute => execute(code)) as Response;
+    const data = await withCommunityEdit(place,signal,execute => execute(code), { allowPlay: true }) as Response;
     if (data?.error) throw new AppError('STORAGE_ERROR',data.error);
     if (data?.message) return emit(data,!!program.opts().json,data.message);
     if (!Array.isArray(data?.rows)) throw new AppError('INVALID_RESPONSE','Unknown Studio result. Check list before retrying.');

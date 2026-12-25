@@ -9,14 +9,14 @@ interface Instance {
   placeId: number | string;
   peers?: { edit?: string; server?: string };
 }
-export function selectEdit(instances: Instance[], place: string) {
-  const matches = instances.filter((i) => String(i.placeId) === place && i.peers?.edit && !i.peers.server);
+export function selectEdit(instances: Instance[], place: string, { allowPlay = false } = {}) {
+  const matches = instances.filter((i) => String(i.placeId) === place && i.peers?.edit && (allowPlay || !i.peers.server));
   if (matches.length > 1) throw new AppError('STUDIO_NOT_FOUND', 'Multiple Edit sessions for Place ' + place);
   return matches[0]?.id;
 }
 
 export type ExecuteEdit = (code: string) => Promise<unknown>;
-export async function withCommunityEdit<T>(place: string, signal: AbortSignal, run: (execute: ExecuteEdit) => Promise<T>) {
+export async function withCommunityEdit<T>(place: string, signal: AbortSignal, run: (execute: ExecuteEdit) => Promise<T>, options: { allowPlay?: boolean } = {}) {
   id(place);
   if (signal.aborted) throw new AppError('CANCELLED', 'Operation cancelled.');
   const entry = createRequire(import.meta.url).resolve('@chrrxs/robloxstudio-mcp');
@@ -26,7 +26,7 @@ export async function withCommunityEdit<T>(place: string, signal: AbortSignal, r
     for (let attempt = 0; attempt < 12; attempt++) {
       const inventory = (await rpc.tool('get_connected_instances', {})) as { instances: Instance[] };
       if (!Array.isArray(inventory?.instances)) throw new AppError('INVALID_RESPONSE', 'Invalid community MCP inventory');
-      const instance_id = selectEdit(inventory.instances, place);
+      const instance_id = selectEdit(inventory.instances, place, options);
       const peer = inventory.instances.find((i) => i.id === instance_id)?.peers?.edit;
       let first = true;
       if (instance_id)
@@ -35,7 +35,7 @@ export async function withCommunityEdit<T>(place: string, signal: AbortSignal, r
             const fresh = (await rpc.tool('get_connected_instances', {})) as { instances: Instance[] };
             if (
               !Array.isArray(fresh?.instances) ||
-              selectEdit(fresh.instances, place) !== instance_id ||
+              selectEdit(fresh.instances, place, options) !== instance_id ||
               fresh.instances.find((i) => i.id === instance_id)?.peers?.edit !== peer
             )
               throw new AppError('STUDIO_NOT_FOUND', 'Studio session changed. Check the editor before retrying.');

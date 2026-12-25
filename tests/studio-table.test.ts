@@ -13,6 +13,15 @@ test('only one matching editor can be used', () => {
   assert.throws(() => selectEdit([edit, { ...edit, id: 'y' }], '42'));
 });
 
+test('changelog can target a unique edit peer during solo Play', () => {
+  const play = { id: 'x', placeId: 42, peers: { edit: 'e', server: 's', 'client-1': 'c' } };
+  const options = { allowPlay: true };
+  assert.equal(selectEdit([play], '42', options), 'x');
+  assert.equal(selectEdit([play], '43', options), undefined);
+  assert.equal(selectEdit([{ ...play, peers: { server: 's' } }], '42', options), undefined);
+  assert.throws(() => selectEdit([play, { ...play, id: 'y', peers: { edit: 'other' } }], '42', options));
+});
+
 test('product keys, validation and partial edits', () => {
   assert.equal(productKey('!12 + Yes!!'), '_12_Yes');
   assert.equal(productKey('end'), '_end');
