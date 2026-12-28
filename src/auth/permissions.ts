@@ -90,7 +90,7 @@ const features: PermissionFeature[] = [
   feature('group-write', '添加或移除群组角色', ['group role grant', 'group role revoke'], ['group:read', 'group:write']),
   feature('asset-search', '公共素材搜索与详情', ['asset search', 'asset get'], []),
   feature('asset-insert', '通过官方 Studio MCP 插入素材', ['asset insert'], []),
-  feature('asset-download', '下载素材原图或音频', ['asset download', 'asset preview'], ['legacy-asset:manage'], ['下载目标素材的实际访问权仍由 Roblox 校验。']),
+  feature('asset-download', '下载素材原图或音频', ['asset download', 'asset fetch', 'asset preview'], ['legacy-asset:manage'], ['下载目标素材的实际访问权仍由 Roblox 校验。']),
   feature('asset-upload', '上传图片或音频素材', ['asset upload'], ['asset:read', 'asset:write'], ['素材归属由指定的 User 或 Group 决定；实际创建权限由 Roblox 校验。']),
   feature('asset-list', '查询群组发布的素材', ['asset list'], [],
     ['通过 rbx auth cookie set 配置能查看该群组开发素材的 Roblox 会话。Key 检查不验证会话或群组权限。']),

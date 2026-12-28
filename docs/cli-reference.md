@@ -267,6 +267,18 @@ rbx --json asset download rbxassetid://123456 --output ./assets/hit.ogg
 
 使用已配置的 Open Cloud API Key，下载需要 `legacy-asset:manage`。实际读取权限由 Roblox 按素材校验。JSON 回执提供 `assetId`、`path`、`format`、`bytes` 和 `sha256`，图片还提供 `imageAssetId`、`width` 和 `height`。SDK 提供通用的 `downloadAsset` 和只接受图片的 `downloadAssetImage`。
 
+### 批量获取素材
+
+```powershell
+rbx asset fetch 123 456 --place 789 --out-dir ./assets
+rbx asset fetch --file ids.json --dry-run
+rbx --json asset fetch --file ./assets/789/failed.txt --place 789
+```
+
+可合并命令行 ID、TXT（逗号或空白分隔）或 JSON 数组，按首次出现顺序去重。沿用 download 的 Open Cloud 权限和格式。--place 仅用于输出目录，不参与授权。默认根目录为 assets，图片和音频分别写入 images 和 audio。--concurrency 取 1–8（默认 4），--retries 取 0–5（默认 3），仅重试临时错误。--dry-run 离线预览，不写文件。
+
+默认按文件名跳过已有素材，不校验旧文件内容。--no-skip-existing 将同名冲突记为失败。每次执行更新目标目录中的 manifest.json 和 failed.txt，后者可用于重试。失败时退出码非零，其他成功文件保留。JSON 结果包含每项状态及新下载文件的 SHA-256。
+
 ## 清理本机游戏素材缓存（Windows）
 
 ```sh

@@ -23,6 +23,7 @@ import { countdownLog } from './countdown-log.js';
 import { generatedCountdown, registerIconTasks } from './commands/icon-tasks.js';
 import { GroupRoles, groupPlayerInput } from '../groups/roles.js';
 import { loginDialog } from '../auth/login-dialog.js';
+import { fetchAssets } from '../assets/fetch.js';
 import { downloadAsset, parseAssetId } from '../assets/download.js';
 import { clearAssetCache } from '../cache/assets.js';
 import { readFile } from 'node:fs/promises';
@@ -93,6 +94,23 @@ asset.command('download <assetId>').description('Download delivered PNG/JPEG or 
     const dimensions = image ? `${result.width}x${result.height} ` : '';
     const kind = image ? 'image' : 'audio';
     emit(result, json(), `Saved original ${kind}: ${result.path}\n${dimensions}${result.format}, ${result.bytes} bytes\nSHA-256: ${result.sha256}`);
+  });
+asset.command('fetch [ids...]').description('Batch download images and audio with Open Cloud Asset Delivery')
+  .option('--place <id>', 'Group output by Place ID only. Does not grant access.')
+  .option('--file <path>', 'TXT list or JSON array of IDs')
+  .option('--out-dir <dir>', 'Output root (default: assets). Replaces manifest.json and failed.txt.')
+  .option('--concurrency <n>', 'Workers, 1-8 (default 4)', Number)
+  .option('--retries <n>', 'Transient retries, 0-5 (default 3)', Number)
+  .option('--skip-existing', 'Skip existing files (default)', true)
+  .option('--no-skip-existing', 'Report existing files as conflicts instead of skipping')
+  .option('--dry-run', 'Plan offline without writing files')
+  .action(async (ids: string[], options) => {
+    const batch = await fetchAssets(ids, { ...options, signal: abort.signal }, () => commandKey(store()));
+    const warnings = batch.results.filter(r => r.status === 'failed').map(r => ({ ...r.error, resource: r.assetId }));
+    const lines = batch.results.map(r => [r.assetId, r.status, 'path' in r ? clean(r.path ?? '') : ''].join(' '));
+    lines.push('Total ' + batch.total + ', saved ' + batch.saved + ', skipped ' + batch.skipped + ', failed ' + batch.failed);
+    emit(batch, json(), lines.join('\n'), warnings);
+    if (batch.failed) process.exitCode = warnings.every(w => w.code === 'FORBIDDEN') ? 5 : 1;
   });
 registerAssetUploads(asset, cloudContext, store);
 

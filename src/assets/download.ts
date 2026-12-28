@@ -133,7 +133,7 @@ export function audioFormat(data: Buffer): AudioAsset['format'] | null {
   return null;
 }
 
-async function saveAsset(data: Buffer, info: ImageAsset | AudioAsset, options: AssetDownloadOptions) {
+export async function saveAsset(data: Buffer, info: ImageAsset | AudioAsset, options: AssetDownloadOptions) {
   const extension = info.format === 'jpeg' ? 'jpg' : info.format;
   const path = resolve(options.output ?? (info.assetId + '.' + extension));
   if (options.signal?.aborted) throw new AppError('CANCELLED', 'Operation cancelled.');
