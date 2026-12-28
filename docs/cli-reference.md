@@ -275,7 +275,7 @@ rbx asset fetch --file ids.json --dry-run
 rbx --json asset fetch --file ./assets/789/failed.txt --place 789
 ```
 
-可合并命令行 ID、TXT（逗号或空白分隔）或 JSON 数组，按首次出现顺序去重。沿用 download 的 Open Cloud 权限和格式。--place 仅用于输出目录，不参与授权。默认根目录为 assets，图片和音频分别写入 images 和 audio。--concurrency 取 1–8（默认 4），--retries 取 0–5（默认 3），仅重试临时错误。--dry-run 离线预览，不写文件。
+可合并命令行 ID、TXT（逗号或空白分隔）或 JSON 数组，按首次出现顺序去重。fetch 使用 rbx auth cookie set 保存的登录会话，通过 Asset Delivery 查询地址，CDN 请求不携带凭证。没有会话时不会回退到 API Key。download 继续使用 Open Cloud，二者支持的格式相同。--place 仅用于输出目录，不参与授权。默认根目录为 assets，图片和音频分别写入 images 和 audio。--concurrency 取 1–8（默认 4），--retries 取 0–5（默认 3），仅重试临时错误。--dry-run 离线预览，不写文件。
 
 默认按文件名跳过已有素材，不校验旧文件内容。--no-skip-existing 将同名冲突记为失败。每次执行更新目标目录中的 manifest.json 和 failed.txt，后者可用于重试。失败时退出码非零，其他成功文件保留。JSON 结果包含每项状态及新下载文件的 SHA-256。
 

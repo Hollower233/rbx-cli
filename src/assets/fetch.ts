@@ -34,7 +34,7 @@ async function report(path: string, text: string) {
   await rename(temp, path);
 }
 
-export async function fetchAssets(inputs: string[], options: FetchOptions, key: () => Promise<string>) {
+export async function fetchAssets(inputs: string[], options: FetchOptions, credentials: () => Promise<string | { robloxCookie: string }>) {
   const concurrency = limit(options.concurrency ?? 4, 1, 8);
   const retries = limit(options.retries ?? 3, 0, 5);
   const place = options.place === undefined ? '' : id(options.place);
@@ -54,14 +54,18 @@ export async function fetchAssets(inputs: string[], options: FetchOptions, key: 
   }
   const signal = options.signal;
   const skip = (asset: string) => options.skipExisting !== false && existing.has(asset);
-  const http = options.dryRun || ids.every(skip) ? undefined :
-    new HttpClient({ apiKey: await key(), signal, retries: 0, fetch: options.fetch });
+  // Existing SDK callers supply an API key string. The CLI supplies a session explicitly.
+  const auth = options.dryRun || ids.every(skip) ? undefined : await credentials();
+  const http = auth === undefined ? undefined : new HttpClient({
+    ...(typeof auth === 'string' ? { apiKey: auth } : { robloxCookie: auth.robloxCookie }),
+    signal, retries: 0, fetch: options.fetch,
+  });
   async function one(assetId: string) {
     if (skip(assetId)) return { assetId, status: 'skipped', path: existing.get(assetId) } as const;
     if (!http) return { assetId, status: 'planned' } as const;
     for (let attempt = 0; ; attempt++) {
       try {
-        const { data, info } = await readAsset(http, assetId, options, true);
+        const { data, info } = await readAsset(http, assetId, options, true, typeof auth === 'object');
         const folder = 'imageAssetId' in info ? 'images' : 'audio';
         const ext = info.format === 'jpeg' ? 'jpg' : info.format;
         const output = join(dir, folder, assetId + '.' + ext);

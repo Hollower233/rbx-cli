@@ -28,7 +28,10 @@ export class HttpClient {
   }
   async request<T>(url: string, options: { auth?: boolean; cookieAuth?: boolean; method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; rawBody?: string; form?: FormData; headers?: Record<string, string>; rawResponse?: boolean; validationDetails?: boolean; signal?: AbortSignal } = {}): Promise<T> {
     const target = new URL(url);
-    if (target.protocol !== 'https:' || !hosts.has(target.host) || target.username || target.password) throw new AppError('ARGUMENT_ERROR', 'Unsupported Roblox API destination.');
+    const assetDelivery = options.cookieAuth && target.host === 'assetdelivery.roblox.com'
+      && /^\/v1\/assetId\/[1-9]\d*$/.test(target.pathname) && !target.search && !target.hash
+      && (options.method ?? 'GET') === 'GET' && !options.headers;
+    if (target.protocol !== 'https:' || (!hosts.has(target.host) && !assetDelivery) || target.username || target.password) throw new AppError('ARGUMENT_ERROR', 'Unsupported Roblox API destination.');
     if (options.auth && target.host !== 'apis.roblox.com') throw new AppError('ARGUMENT_ERROR', 'API keys may only be sent to apis.roblox.com.');
     if (options.auth && !this.options.apiKey) throw new AppError('AUTH_REQUIRED', 'Configure an API key first.');
     const hasBody = options.body !== undefined || options.rawBody !== undefined || options.form !== undefined;
@@ -79,7 +82,7 @@ export class HttpClient {
         || (subscription[2] === 'upload-image' && method === 'POST' && options.form !== undefined
           && options.body === undefined && options.rawBody === undefined)
       );
-      if ((!placeConfiguration && !createSandbox && !createPlace && !removePlace && !subscriptionUser && !subscriptionOperation && !groupAssetList && !groupRoleOperation && !keyOperation && !badgeList)
+      if ((!assetDelivery && !placeConfiguration && !createSandbox && !createPlace && !removePlace && !subscriptionUser && !subscriptionOperation && !groupAssetList && !groupRoleOperation && !keyOperation && !badgeList)
         || (target.search && !groupAssetList && !badgeList && (!subscriptionList || !validSubscriptionListQuery(target.searchParams)))
         || target.hash || options.auth || options.rawResponse || options.validationDetails) {
         throw new AppError('ARGUMENT_ERROR', 'Cookie authentication is limited to supported Roblox endpoints.');

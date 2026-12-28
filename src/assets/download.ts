@@ -38,7 +38,7 @@ export async function readAssetAudio(http: HttpClient, input: string) {
 }
 
 export async function readAsset(
-  http: HttpClient, input: string, options: AssetDownloadOptions, allowAudio: boolean,
+  http: HttpClient, input: string, options: AssetDownloadOptions, allowAudio: boolean, cookieAuth = false,
 ): Promise<{ data: Buffer; info: ImageAsset | AudioAsset }> {
   const assetId = parseAssetId(input);
   const seen = new Set<string>();
@@ -48,8 +48,11 @@ export async function readAsset(
     seen.add(imageAssetId);
     let delivery: { location?: string; errors?: unknown[] };
     try {
-      delivery = await http.request(`https://apis.roblox.com/asset-delivery-api/v1/assetId/${imageAssetId}`, { auth: true });
+      delivery = cookieAuth
+        ? await http.request(`https://assetdelivery.roblox.com/v1/assetId/${imageAssetId}`, { cookieAuth: true })
+        : await http.request(`https://apis.roblox.com/asset-delivery-api/v1/assetId/${imageAssetId}`, { auth: true });
     } catch (error) {
+      if (cookieAuth && error instanceof AppError && error.code === 'FORBIDDEN') throw new AppError('FORBIDDEN', 'Asset delivery denied for this session.', 403);
       if (error instanceof AppError && error.code === 'FORBIDDEN') throw new AppError('FORBIDDEN', 'Asset delivery denied. Check the API key legacy-asset:manage scope and access to this asset.', 403);
       throw error;
     }

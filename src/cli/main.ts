@@ -95,7 +95,7 @@ asset.command('download <assetId>').description('Download delivered PNG/JPEG or 
     const kind = image ? 'image' : 'audio';
     emit(result, json(), `Saved original ${kind}: ${result.path}\n${dimensions}${result.format}, ${result.bytes} bytes\nSHA-256: ${result.sha256}`);
   });
-asset.command('fetch [ids...]').description('Batch download images and audio with Open Cloud Asset Delivery')
+asset.command('fetch [ids...]').description('Batch download images and audio with the saved Roblox session via Asset Delivery')
   .option('--place <id>', 'Group output by Place ID only. Does not grant access.')
   .option('--file <path>', 'TXT list or JSON array of IDs')
   .option('--out-dir <dir>', 'Output root (default: assets). Replaces manifest.json and failed.txt.')
@@ -105,7 +105,9 @@ asset.command('fetch [ids...]').description('Batch download images and audio wit
   .option('--no-skip-existing', 'Report existing files as conflicts instead of skipping')
   .option('--dry-run', 'Plan offline without writing files')
   .action(async (ids: string[], options) => {
-    const batch = await fetchAssets(ids, { ...options, signal: abort.signal }, () => commandKey(store()));
+    const batch = await fetchAssets(ids, { ...options, signal: abort.signal }, async () => ({
+      robloxCookie: await new CredentialStore(store().home, robloxCookieCredential).get(),
+    }));
     const warnings = batch.results.filter(r => r.status === 'failed').map(r => ({ ...r.error, resource: r.assetId }));
     const lines = batch.results.map(r => [r.assetId, r.status, 'path' in r ? clean(r.path ?? '') : ''].join(' '));
     lines.push('Total ' + batch.total + ', saved ' + batch.saved + ', skipped ' + batch.skipped + ', failed ' + batch.failed);
