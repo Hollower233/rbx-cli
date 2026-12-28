@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { AppError } from '../core/errors.js';
+import { AppError, id } from '../core/errors.js';
 import { validateRobloxCookie } from '../auth/credentials.js';
 
 const hosts = new Set(['apis.roblox.com', 'games.roblox.com', 'groups.roblox.com', 'users.roblox.com', 'develop.roblox.com','locale.roblox.com', 'gameinternationalization.roblox.com', 'itemconfiguration.roblox.com', 'badges.roblox.com', 'economy.roblox.com']);
@@ -26,12 +26,21 @@ export class HttpClient {
     this.queues.set(host, task);
     await task;
   }
+  async assetDelivery(asset: string, place: string | undefined, signal: AbortSignal): Promise<Response> {
+    if (!this.options.robloxCookie) throw new AppError('AUTH_REQUIRED', 'Run rbx auth cookie set.');
+    const url = new URL('https://assetdelivery.roblox.com/v1/asset?id=' + id(asset));
+    const headers = {
+      'User-Agent': 'Roblox/WinInet',
+      Cookie: '.ROBLOSECURITY=' + validateRobloxCookie(this.options.robloxCookie),
+      ...(place === undefined ? {} : { 'Roblox-Place-Id': id(place) }),
+    };
+    await this.pace(url.host);
+    return this.fetcher(url, { headers, redirect: 'manual', signal });
+  }
+
   async request<T>(url: string, options: { auth?: boolean; cookieAuth?: boolean; method?: 'GET' | 'POST' | 'PATCH' | 'DELETE'; body?: unknown; rawBody?: string; form?: FormData; headers?: Record<string, string>; rawResponse?: boolean; validationDetails?: boolean; signal?: AbortSignal } = {}): Promise<T> {
     const target = new URL(url);
-    const assetDelivery = options.cookieAuth && target.host === 'assetdelivery.roblox.com'
-      && /^\/v1\/assetId\/[1-9]\d*$/.test(target.pathname) && !target.search && !target.hash
-      && (options.method ?? 'GET') === 'GET' && !options.headers;
-    if (target.protocol !== 'https:' || (!hosts.has(target.host) && !assetDelivery) || target.username || target.password) throw new AppError('ARGUMENT_ERROR', 'Unsupported Roblox API destination.');
+    if (target.protocol !== 'https:' || !hosts.has(target.host) || target.username || target.password) throw new AppError('ARGUMENT_ERROR', 'Unsupported Roblox API destination.');
     if (options.auth && target.host !== 'apis.roblox.com') throw new AppError('ARGUMENT_ERROR', 'API keys may only be sent to apis.roblox.com.');
     if (options.auth && !this.options.apiKey) throw new AppError('AUTH_REQUIRED', 'Configure an API key first.');
     const hasBody = options.body !== undefined || options.rawBody !== undefined || options.form !== undefined;
@@ -82,7 +91,7 @@ export class HttpClient {
         || (subscription[2] === 'upload-image' && method === 'POST' && options.form !== undefined
           && options.body === undefined && options.rawBody === undefined)
       );
-      if ((!assetDelivery && !placeConfiguration && !createSandbox && !createPlace && !removePlace && !subscriptionUser && !subscriptionOperation && !groupAssetList && !groupRoleOperation && !keyOperation && !badgeList)
+      if ((!placeConfiguration && !createSandbox && !createPlace && !removePlace && !subscriptionUser && !subscriptionOperation && !groupAssetList && !groupRoleOperation && !keyOperation && !badgeList)
         || (target.search && !groupAssetList && !badgeList && (!subscriptionList || !validSubscriptionListQuery(target.searchParams)))
         || target.hash || options.auth || options.rawResponse || options.validationDetails) {
         throw new AppError('ARGUMENT_ERROR', 'Cookie authentication is limited to supported Roblox endpoints.');

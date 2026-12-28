@@ -83,6 +83,8 @@
 
 ## 图片素材上传与素材下载
 
+- `asset fetch <ids...> --place <id>` 批量下载图片和音频。会话模式通过 `src/transport/http-client.ts` 请求 `https://assetdelivery.roblox.com/v1/asset?id=<id>`，指定 Place 时发送 `Roblox-Place-Id`。仅向白名单 CDN 发起无凭证下载。批处理见 `src/assets/fetch.ts`，测试见 `tests/asset-fetch.test.ts`。
+
 - 通用 PNG/JPEG 上传：`src/assets/upload.ts`；异步提交、查询与回执：`src/assets/operations.ts`，活动图片复用该流程。CLI：`src/cli/commands/assets.ts`，命令 `asset upload/operation`；SDK：`uploadAssetImage/getAssetOperation`。
 - 默认 `Image`，可选 `Decal`，显式指定单个 User 或 Group creator，保留原文件字节。离线 `--dry-run`。上传用 `asset:read/write`，查操作用 `asset:read`。保存操作 ID 后轮询，未知结果不重试 POST；回执返回素材 ID、URI 和独立的审核状态。
 - 本地回执与原图：应用数据目录的 `asset-backups/`；离线验证：`tests/asset-upload.test.ts`。

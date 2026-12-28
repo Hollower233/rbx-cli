@@ -96,7 +96,7 @@ asset.command('download <assetId>').description('Download delivered PNG/JPEG or 
     emit(result, json(), `Saved original ${kind}: ${result.path}\n${dimensions}${result.format}, ${result.bytes} bytes\nSHA-256: ${result.sha256}`);
   });
 asset.command('fetch [ids...]').description('Batch download images and audio with the saved Roblox session via Asset Delivery')
-  .option('--place <id>', 'Group output by Place ID only. Does not grant access.')
+  .option('--place <id>', 'Send Roblox-Place-Id to Asset Delivery and group output by Place ID.')
   .option('--file <path>', 'TXT list or JSON array of IDs')
   .option('--out-dir <dir>', 'Output root (default: assets). Replaces manifest.json and failed.txt.')
   .option('--concurrency <n>', 'Workers, 1-8 (default 4)', Number)

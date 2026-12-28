@@ -37,8 +37,39 @@ export async function readAssetAudio(http: HttpClient, input: string) {
   return { data, info };
 }
 
+async function deliveryResponse(http: HttpClient, imageAssetId: string, signal: AbortSignal,
+  request: typeof fetch, session?: { place?: string }): Promise<Response> {
+  let location: string;
+  if (session) {
+    const response = await http.assetDelivery(imageAssetId, session.place, signal);
+    if (response.status === 200) return response;
+    await response.body?.cancel();
+    if (response.status === 401) throw new AppError('AUTH_REQUIRED', 'Run rbx auth cookie set again.', 401);
+    if (response.status === 403) throw new AppError('FORBIDDEN', 'Asset delivery denied for this session.', 403);
+    if (![301, 302, 303, 307, 308].includes(response.status))
+      throw new AppError('HTTP_ERROR', `Asset Delivery returned HTTP ${response.status}.`, response.status);
+    location = response.headers.get('location') ?? '';
+  } else {
+    let delivery: { location?: string; errors?: unknown[] };
+    try {
+      delivery = await http.request(`https://apis.roblox.com/asset-delivery-api/v1/assetId/${imageAssetId}`, { auth: true });
+    } catch (error) {
+      if (error instanceof AppError && error.code === 'FORBIDDEN') throw new AppError('FORBIDDEN', 'Asset delivery denied. Check the API key legacy-asset:manage scope and access to this asset.', 403);
+      throw error;
+    }
+    if (Array.isArray(delivery?.errors) && delivery.errors.some(e => (e as {code?:number})?.code === 403))
+      throw new AppError('FORBIDDEN', 'Asset delivery denied. Check access to this asset.', 403);
+    if (!delivery || delivery.errors?.length || typeof delivery.location !== 'string') throw new AppError('INVALID_RESPONSE', 'Asset delivery did not return a download location.');
+    location = delivery.location;
+  }
+  let url: URL;
+  try { url = new URL(location); } catch { throw new AppError('INVALID_RESPONSE', 'Invalid asset download URL.'); }
+  if (url.protocol !== 'https:' || !(url.hostname.endsWith('.rbxcdn.com') || url.hostname === 'contentdelivery.roblox.com') || url.port || url.username || url.password) throw new AppError('INVALID_RESPONSE', 'Unsupported asset CDN destination.');
+  return request(url, { redirect: 'error', signal });
+}
+
 export async function readAsset(
-  http: HttpClient, input: string, options: AssetDownloadOptions, allowAudio: boolean, cookieAuth = false,
+  http: HttpClient, input: string, options: AssetDownloadOptions, allowAudio: boolean, session?: { place?: string },
 ): Promise<{ data: Buffer; info: ImageAsset | AudioAsset }> {
   const assetId = parseAssetId(input);
   const seen = new Set<string>();
@@ -46,28 +77,11 @@ export async function readAsset(
   for (let depth = 0; depth < 5; depth++) {
     if (seen.has(imageAssetId)) throw new AppError('INVALID_RESPONSE', 'Cyclic Decal texture reference.');
     seen.add(imageAssetId);
-    let delivery: { location?: string; errors?: unknown[] };
-    try {
-      delivery = cookieAuth
-        ? await http.request(`https://assetdelivery.roblox.com/v1/assetId/${imageAssetId}`, { cookieAuth: true })
-        : await http.request(`https://apis.roblox.com/asset-delivery-api/v1/assetId/${imageAssetId}`, { auth: true });
-    } catch (error) {
-      if (cookieAuth && error instanceof AppError && error.code === 'FORBIDDEN') throw new AppError('FORBIDDEN', 'Asset delivery denied for this session.', 403);
-      if (error instanceof AppError && error.code === 'FORBIDDEN') throw new AppError('FORBIDDEN', 'Asset delivery denied. Check the API key legacy-asset:manage scope and access to this asset.', 403);
-      throw error;
-    }
-    if (Array.isArray(delivery?.errors) && delivery.errors.some(e => (e as {code?:number})?.code === 403))
-      throw new AppError('FORBIDDEN', 'Asset delivery denied. Check access to this asset.', 403);
-    if (!delivery || delivery.errors?.length || typeof delivery.location !== 'string') throw new AppError('INVALID_RESPONSE', 'Asset delivery did not return a download location.');
-    let url: URL;
-    try { url = new URL(delivery.location); } catch { throw new AppError('INVALID_RESPONSE', 'Invalid asset download URL.'); }
-    if (url.protocol !== 'https:' || !(url.hostname.endsWith('.rbxcdn.com') || url.hostname === 'contentdelivery.roblox.com') || url.port || url.username || url.password) throw new AppError('INVALID_RESPONSE', 'Unsupported asset CDN destination.');
     let data: Buffer;
     try {
       const timeout = AbortSignal.timeout(30_000);
       const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout;
-      // CDN requests never receive the API key and cannot redirect it elsewhere.
-      const response = await (options.fetch ?? fetch)(url, { redirect: 'error', signal });
+      const response = await deliveryResponse(http, imageAssetId, signal, options.fetch ?? fetch, session);
       if (!response.ok) { await response.body?.cancel(); throw new AppError('HTTP_ERROR', `Asset CDN returned HTTP ${response.status}.`, response.status); }
       if (!response.body) throw new AppError('INVALID_RESPONSE', 'Empty asset response.');
       const reader = response.body.getReader(), chunks: Buffer[] = [];
@@ -86,7 +100,7 @@ export async function readAsset(
       if (options.signal?.aborted) throw new AppError('CANCELLED', 'Operation cancelled.');
       if (error instanceof AppError) throw error;
       if (error instanceof Error && ['TimeoutError', 'AbortError'].includes(error.name)) throw new AppError('TIMEOUT', 'Asset download timed out.');
-      throw new AppError('NETWORK_ERROR', 'Could not download the asset from Roblox CDN.');
+      throw new AppError('NETWORK_ERROR', 'Could not download the asset from Roblox.');
     }
     const info = imageInfo(data);
     if (info && info.width > 0 && info.height > 0) {

@@ -65,7 +65,7 @@ export async function fetchAssets(inputs: string[], options: FetchOptions, crede
     if (!http) return { assetId, status: 'planned' } as const;
     for (let attempt = 0; ; attempt++) {
       try {
-        const { data, info } = await readAsset(http, assetId, options, true, typeof auth === 'object');
+        const { data, info } = await readAsset(http, assetId, options, true, typeof auth === 'object' ? { place: place || undefined } : undefined);
         const folder = 'imageAssetId' in info ? 'images' : 'audio';
         const ext = info.format === 'jpeg' ? 'jpg' : info.format;
         const output = join(dir, folder, assetId + '.' + ext);

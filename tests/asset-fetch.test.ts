@@ -58,28 +58,46 @@ test('session fetch authenticates only the delivery lookup and never the CDN', a
     calls.push(String(url));
     const headers = new Headers(init?.headers);
     assert.equal(headers.has('x-api-key'), false);
-    assert.equal(init?.redirect, 'error');
+    assert.equal(init?.redirect, calls.length === 1 ? 'manual' : 'error');
     if (calls.length === 1) {
       assert.equal(headers.get('Cookie'), '.ROBLOSECURITY=test-only');
-      return Response.json({ location: 'https://c0.rbxcdn.com/abc' });
+      assert.equal(headers.get('Roblox-Place-Id'), '789');
+      assert.equal(headers.get('User-Agent'), 'Roblox/WinInet');
+      return Response.redirect('https://c0.rbxcdn.com/abc');
     }
     assert.equal(headers.has('cookie'), false);
     return new Response(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64'));
   };
-  const result = await fetchAssets(['123'], { outDir: dir, fetch: request, retries: 0 },
+  const result = await fetchAssets(['123'], { place: '789', outDir: dir, fetch: request, retries: 0 },
     async () => ({ robloxCookie: 'test-only' }));
   assert.equal(result.saved, 1);
-  assert.deepEqual(calls, ['https://assetdelivery.roblox.com/v1/assetId/123', 'https://c0.rbxcdn.com/abc']);
+  assert.deepEqual(calls, ['https://assetdelivery.roblox.com/v1/asset?id=123', 'https://c0.rbxcdn.com/abc']);
   assert.ok(!JSON.stringify(result).includes('test-only'));
 });
 
 test('session delivery rejects non-allowlisted URLs, headers and writes before sending', async () => {
   let calls = 0;
   const http = new HttpClient({ robloxCookie: 'test-only', fetch: async () => { calls++; return Response.json({}); } });
-  const url = 'https://assetdelivery.roblox.com/v1/assetId/123';
+  const url = 'https://assetdelivery.roblox.com/v1/asset?id=123';
   for (const target of [url + '?a=1', url + '/more', url.replace('https:', 'http:'), url.replace('.com', '.com.example.org')])
     await assert.rejects(http.request(target, { cookieAuth: true }), { code: 'ARGUMENT_ERROR' });
   await assert.rejects(http.request(url, { cookieAuth: true, method: 'POST' }), { code: 'ARGUMENT_ERROR' });
   await assert.rejects(http.request(url, { cookieAuth: true, headers: {} }), { code: 'ARGUMENT_ERROR' });
   assert.equal(calls, 0);
+});
+
+test('session fetch accepts inline bytes and blocks external redirects', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'fetch-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const calls: string[] = [];
+  const result = await fetchAssets(['123', '456'], { outDir: dir, retries: 0, concurrency: 1,
+    fetch: async (url, init) => {
+      calls.push(String(url));
+      assert.equal(new Headers(init?.headers).has('Roblox-Place-Id'), false);
+      if (calls.length === 2) return Response.redirect('https://rbxcdn.com.example.org/file');
+      return new Response(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64'));
+    },
+  }, async () => ({ robloxCookie: 'test-only' }));
+  assert.deepEqual(result.results.map(r => r.status), ['saved', 'failed']);
+  assert.equal(calls.length, 2);
 });
