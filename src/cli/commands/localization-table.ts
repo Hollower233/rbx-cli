@@ -11,7 +11,7 @@ import { emit } from '../output.js';
 
 const agentInstruction = `# Roblox 游戏内本地化
 
-使用 game.LocalizationService.GameTranslations（LocalizationTable）作为唯一文案数据源，缺少时自动创建，SourceLocaleId 为 en-us。
+使用 game.LocalizationService.GameTranslations（LocalizationTable）作为唯一文案数据源，缺少时用 rbx studio ensure --place <PlaceId> 自动创建，SourceLocaleId 为 en-us。
 
 开发规范：
 - 所有玩家可见文案使用唯一、稳定、有语义的英文 Key，禁止硬编码。

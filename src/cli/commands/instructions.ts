@@ -11,8 +11,9 @@ const agentInstruction = `# Roblox 开发指引
 
 ## 项目开发
 
-- 每次任务先读取并遵循 game.ServerStorage["项目文档"]["项目指南"]（ModuleScript）的 Source，缺少时按项目实际情况创建并初始化。其他文档按需读取。
-- 第三方模块统一放在 game.ReplicatedStorage.Vendor，同名文档（ModuleScript）放在 game.ServerStorage["项目文档"]["第三方模块"]，缺少的文件夹自动创建。
+- 项目结构缺失时执行 \`rbx studio ensure --place <PlaceId>\` 补齐。
+- 每次任务先读取并遵循 game.ServerStorage["项目文档"]["项目指南"]（ModuleScript）的 Source。其他文档按需读取。
+- 第三方模块统一放在 game.ReplicatedStorage.Vendor，同名文档（ModuleScript）放在 game.ServerStorage["项目文档"]["第三方模块"]。
 - 读取项目指南后，查阅已有模块的文档目录。已有模块能满足需求时必须使用，按需阅读相关章节，文档不足才查源码。
 - 完成项目改动后，使用 \`rbx changelog add\` 登记改动。
 

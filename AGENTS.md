@@ -190,7 +190,9 @@
 
 ## Roblox 开发指引
 
-游戏项目的本地 AGENTS.md 仅记录 Place ID 和使用 roblox-dev skill 的指令。Agent 按 Place ID 连接 Studio，在 ServerStorage 的「项目文档」中维护上下文，缺少时创建文件夹和「项目指南」并按项目实际情况初始化。
+游戏项目的本地 AGENTS.md 仅记录 Place ID 和使用 roblox-dev skill 的指令。Agent 按 Place ID 连接 Studio，在 ServerStorage 的「项目文档」中维护上下文，项目结构缺失时运行 `rbx studio ensure --place <PlaceId>`。
+
+`src/studio/ensure.ts` 通过第三方 MCP 补齐项目文档、项目指南、第三方模块、改动记录、Vendor、DevProducts 和 GameTranslations。保留已有对象，支持 --dry-run。命令见 `src/cli/commands/studio-ensure.ts`，离线验证见 `tests/studio-ensure.test.ts`。
 
 `rbx instructions` 离线输出 Agent 开发指引，无需凭证。`rbx --json instructions` 返回 `data.agentInstruction`。指引维护在 `src/cli/commands/instructions.ts`，游戏内本地化按需读取 `rbx game-localization`。
 

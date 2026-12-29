@@ -827,6 +827,16 @@ Windows 正式安装版由当前用户的常驻进程承载 Studio 检测。升�
 
 安装目录 `studio-guard/last.json` 保存最近一批处理状态，`attempts.json` 保存防重复记录。后台的 `pending` 表示退出未确认，`reopened` 表示启动后尚未验证成功，`reason=settings_skipped` 表示账号缺失或冲突，只跳过账号设置写入，继续重开和验证项目。没有窗口或设置事件的静默断连可能要等下一次相关事件才发现。日志格式变更、日志大于 32 MiB 或无法建立唯一归属时保留原窗口。
 
+## Studio 项目结构
+
+`rbx studio ensure --place 123 [--dry-run]` 在指定 Place 唯一的第三方 MCP Edit 会话中补齐缺失对象。预览只检查。无需云端凭证，不保存、不发布、不登记改动记录。
+
+- ServerStorage 下的项目文档文件夹及其子项「项目指南」（ModuleScript 模板）、「第三方模块」和「改动记录」（Folder）。
+- ReplicatedStorage 下的 Vendor（Folder）和 DevProducts（ModuleScript，初始返回空表）。
+- LocalizationService 下的 GameTranslations（LocalizationTable，源语言 en-us）。
+
+重名或类型冲突在创建前报错。已有对象保持原样，DevProducts 源码为空或源语言不符时警告并退出 3。JSON 的 data.items 按路径返回 existing、missing（预览）或 created（已创建）。如写入中断，先用 --dry-run 核对。
+
 ## Studio 游戏视口截图
 
 ```powershell

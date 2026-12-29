@@ -112,3 +112,4 @@ export {createSandboxUniverse} from './universes/sandbox.js';
 export * from './devproducts/table.js';
 export { readStudioTable, writeStudioTable, tableSource, type TableSnapshot as StudioTableSnapshot } from './studio/table.js';
 export { withCommunityEdit, type ExecuteEdit } from './studio/community-mcp.js';
+export { ensureStudioStructure } from './studio/ensure.js';
