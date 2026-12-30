@@ -28,11 +28,13 @@ const agentInstruction = `# Roblox 开发指引
 
 const gameUI = `# 游戏 UI
 
-- 遵循项目 UI 开发规范，使用已有 UI 框架与组件构建界面，不在 game.StarterGui 创建 UI 实例。
-- 手机端优先，保证多设备适配。
-- 让布局、图标与状态自明；文案保持极简、零冗余，仅呈现视觉无法替代的关键信息。
-- 使用 game.ServerStorage.StudioUIPreview 实现编辑态预览，复用正式 UI，确保无需试玩即可预览各界面及其关键状态，随 UI 改动同步维护。
-- 使用 \`rbx studio screenshot\` 截图验收预览效果，MCP 截图可能无法捕获 CoreGui 中的预览。`;
+- 手机端优先，多设备适配。设计精简美观，视觉自明，文案极简、零冗余。
+- 延续项目视觉风格，优先复用已有界面与组件，确保设计可用 Studio 原生 UI 组件和已有素材拼装实现。
+- 主代理使用 HTML 设计，灵活运用 CSS、SVG 和 JavaScript，默认提供 5 套有实质差异的优质方案，在同一网页中支持切换对比、交互与动效体验。选定方向后持续迭代。
+- 修改已有 UI 时，以游戏内最新实现为准，读取并还原到 HTML 中进行设计。
+- 用户定稿后，派子代理以 HTML 源码为依据，忠实复刻视觉、交互与动效，接入真实游戏逻辑，不自行重新设计。
+- 遵循项目 UI 规范，复用已有框架，使用纯 Luau 代码在运行时构建 UI，不在编辑态预置 UI 实例。
+- 对照 HTML 定稿验收游戏内实际效果，修正差异。`;
 
 export function registerInstructions(program: Command): void {
   const products = `# 开发者产品

@@ -30,11 +30,12 @@ test('game-ui provides standalone UI guidance independently of the working direc
     [resolve('dist/cli/main.js'), ...args, 'game-ui'], { cwd: 'tests', encoding: 'utf8' }).trim();
   const plain = run();
   assert.deepEqual(JSON.parse(run('--json')).data, { agentInstruction: plain });
-  assert.doesNotMatch(plain, /参考图/);
+  assert.doesNotMatch(plain, /参考图|StudioUIPreview|rbx studio screenshot|CoreGui/);
   for (const rule of [
-    '使用已有 UI 框架与组件', '不在 game.StarterGui 创建 UI 实例', '手机端优先',
-    '让布局、图标与状态自明', '文案保持极简、零冗余', '仅呈现视觉无法替代的关键信息',
-    'game.ServerStorage.StudioUIPreview', '复用正式 UI', 'rbx studio screenshot', 'CoreGui',
+    '手机端优先', '文案极简、零冗余', 'Studio 原生 UI 组件', '主代理使用 HTML 设计',
+    'CSS、SVG 和 JavaScript', '5 套有实质差异', '切换对比', '以游戏内最新实现为准',
+    '用户定稿后，派子代理', '接入真实游戏逻辑', '复用已有框架', '纯 Luau 代码在运行时构建 UI',
+    '不在编辑态预置 UI 实例', '对照 HTML 定稿验收游戏内实际效果',
   ]) {
     assert.ok(plain.includes(rule), rule);
   }
