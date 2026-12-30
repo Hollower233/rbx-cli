@@ -16,7 +16,7 @@ test('instructions provides the same offline guidance in Markdown and JSON', () 
     'game.ReplicatedStorage.Vendor', 'game.ServerStorage["项目文档"]["第三方模块"]',
     '查阅已有模块的文档目录', '已有模块能满足需求时必须使用',
     '按需阅读相关章节', '文档不足才查源码',
-    '涉及游戏 UI 设计、生成或修改时，读取并遵循 `rbx game-ui`',
+    '凡涉及游戏 UI（含查看现状），先读取并遵循 `rbx game-ui`',
     'rbx game-devproduct', 'rbx game-localization', 'https://github.com/Chrrxs/robloxstudio-mcp',
   ]) {
     assert.ok(plain.includes(rule));
@@ -33,8 +33,9 @@ test('game-ui provides standalone UI guidance independently of the working direc
   assert.doesNotMatch(plain, /参考图|StudioUIPreview|rbx studio screenshot|CoreGui/);
   for (const rule of [
     '手机端优先', '文案极简、零冗余', 'Studio 原生 UI 组件', '主代理使用 HTML 设计',
-    'CSS、SVG 和 JavaScript', '5 套有实质差异', '切换对比', '以游戏内最新实现为准',
-    '用户定稿后，派子代理', '接入真实游戏逻辑', '复用已有框架', '纯 Luau 代码在运行时构建 UI',
+    'CSS、SVG 和 JavaScript', '以游戏内最新实现为准', '默认还原 1 份可交互 HTML', '不用截图代替',
+    '用户要求新设计或改版方案时，默认提供 5 套有实质差异', '切换对比', '选定后只迭代所选方案',
+    '用户定稿后，主代理派子代理', '接入真实游戏逻辑', '复用已有框架', '纯 Luau 代码在运行时构建 UI',
     '不在编辑态预置 UI 实例', '对照 HTML 定稿验收游戏内实际效果',
   ]) {
     assert.ok(plain.includes(rule), rule);

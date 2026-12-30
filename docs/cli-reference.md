@@ -651,7 +651,7 @@ await localization.write('123', { ja: { title: 'サンプルゲーム' } }, {
 
 `rbx instructions` 离线输出 Agent 开发指引，无需凭证。`rbx --json instructions` 返回 `data.agentInstruction`。指引维护在 `src/cli/commands/instructions.ts`，游戏内本地化按需读取 `rbx game-localization`。
 
-`rbx game-ui` 离线输出手机端优先的 HTML 原型设计（默认 5 套方案）、定稿后子代理用纯 Luau 在运行时构建 UI 与游戏内验收指引。`rbx --json game-ui` 仅返回 `data.agentInstruction`。
+`rbx game-ui` 离线输出手机端优先的 HTML 现状预览（默认 1 份）、设计（默认 5 套方案）、定稿后子代理用纯 Luau 在运行时构建 UI 与游戏内验收指引。`rbx --json game-ui` 仅返回 `data.agentInstruction`。
 
 ## 游戏内本地化表
 
