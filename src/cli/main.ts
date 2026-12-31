@@ -5,6 +5,7 @@ import { commandContext } from './context.js';
 import { registerAssetUploads } from './commands/assets.js';
 import { registerConfigs } from './commands/configs.js';
 import { registerPlaces } from './commands/places.js';
+import { registerVendor } from './commands/vendor.js';
 import { registerStudioEnsure } from './commands/studio-ensure.js';
 import { registerStudioRelease } from './commands/studio-release.js';
 import { registerStudioScreenshot } from './commands/studio-screenshot.js';
@@ -683,7 +684,8 @@ studio.command('list').description('List open Studio edit sessions with their Pl
 });
 
 registerStudioRelease(studio, cloudContext, json);
-registerStudioEnsure(studio, abort.signal, json);
+registerStudioEnsure(studio, abort.signal, json, ()=>store().home);
+registerVendor(program,abort.signal,json,()=>store().home);
 registerStudioScreenshot(studio, abort.signal, json);
 
 try { await program.parseAsync(process.argv); }

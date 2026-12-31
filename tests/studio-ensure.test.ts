@@ -17,6 +17,7 @@ test('ensure checks all seven paths in one Edit call and distinguishes preview f
     const result = await ensureStructure(async code => {
       calls++;
       assert.ok(code.startsWith('local dryRun = ' + dryRun + '\n'));
+      assert.doesNotMatch(code, /待补充|## 项目信息/);
       assert.doesNotMatch(code, /require\(|:Destroy\(/);
       return rows;
     }, dryRun);

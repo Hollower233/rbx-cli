@@ -15,6 +15,7 @@ const agentInstruction = `# Roblox 开发指引
 - 每次任务先读取并遵循 game.ServerStorage["项目文档"]["项目指南"]（ModuleScript）的 Source。其他文档按需读取。
 - 第三方模块统一放在 game.ReplicatedStorage.Vendor，同名文档（ModuleScript）放在 game.ServerStorage["项目文档"]["第三方模块"]。
 - 读取项目指南后，查阅已有模块的文档目录。已有模块能满足需求时必须使用，按需阅读相关章节，文档不足才查源码。
+- 缺模块时用 \`rbx vendor list\` 查询，\`rbx vendor ensure <模块名> --place <PlaceId>\` 安装或更新。勿直接修改托管模块及文档。
 - 完成项目改动后，使用 \`rbx changelog add\` 登记改动。
 
 ## 专项指引
@@ -39,10 +40,9 @@ const gameUI = `# 游戏 UI
 export function registerInstructions(program: Command): void {
   const products = `# 开发者产品
 
-- 必须使用项目已有的开发者产品模块，按项目文档及模块说明进行开发。
-- 同一 Place 可能发布到多个 Universe，项目代码及配置中禁止硬编码 ProductId，统一使用商品 Key。
-- 开发者产品的查询、创建、修改、移除和同步必须通过 \`rbx devproduct\` 完成，不直接修改配置表。
-- 使用 \`rbx devproduct --help\` 了解具体用法。`;
+- 购买与发货用 Vendor.Monetization，缺失时执行 \`rbx vendor ensure Monetization --place <PlaceId>\`。用法见「第三方模块 / Monetization」。
+- 用 \`rbx devproduct\` 管理商品，使用商品 Key，禁止硬编码 ProductId 或直接改 DevProducts。
+- 奖励和 PurchaseId 去重记录须一起持久化。`;
   program.command('game-devproduct').description('Print offline developer product guidance')
     .allowExcessArguments(false)
     .action(() => emit({ agentInstruction: products }, Boolean(program.opts().json), products));

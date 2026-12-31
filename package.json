@@ -17,7 +17,7 @@
     "README.md"
   ],
   "scripts": {
-    "build": "tsc",
+    "build": "tsc && node scripts/build-vendor.mjs",
     "check": "tsc -p tsconfig.check.json",
     "test": "tsx --test tests/*.test.ts",
     "test:live": "tsx scripts/live-smoke.ts",

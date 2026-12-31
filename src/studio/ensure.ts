@@ -1,3 +1,5 @@
+import { syncVendor } from '../vendor/ensure.js';
+import { vendorRegistry } from '../vendor/registry.js';
 import { AppError, id } from '../core/errors.js';
 import { withCommunityEdit, type ExecuteEdit } from './community-mcp.js';
 
@@ -18,38 +20,7 @@ local rules = http:JSONDecode([=[${JSON.stringify(rules)}]=])
 local roots = {ServerStorage=game.ServerStorage, ReplicatedStorage=game.ReplicatedStorage, LocalizationService=game.LocalizationService}
 local sources = {
     DevProducts = "return {}",
-    ["项目指南"] = ([=[--[[
-# 项目指南
-
-## 项目信息
-Place ID：%s
-Universe ID：%s
-
-## 游戏概述
-待补充。
-
-## 核心玩法
-待补充。
-
-## 项目结构
-- ServerStorage.项目文档：项目开发文档
-- ReplicatedStorage.Vendor：第三方模块
-- ReplicatedStorage.DevProducts：开发者产品配置
-- LocalizationService.GameTranslations：游戏内本地化表
-
-## 核心系统
-待补充。
-
-## 第三方模块
-参见项目文档下的「第三方模块」。
-
-## 开发约定
-优先复用已有模块，新增核心系统后更新项目指南。
-
-## 注意事项
-待补充。
-]]
-return {}]=]):format(tostring(game.PlaceId), tostring(game.GameId)),
+    ["项目指南"] = "return [==[\\n# 项目指南\\n]==]",
 }
 local function lookup(parent, name, class, path)
     if not parent then return nil end
@@ -116,16 +87,35 @@ interface Row {
 
 export async function ensureStructure(execute: ExecuteEdit, dryRun: boolean) {
   const rows = await execute(`local dryRun = ${dryRun}\n${script}`);
-  if (!Array.isArray(rows) || rows.length !== rules.length || !rules.every(([parent, name], i) => {
-    const row = rows[i];
-    return row?.path === parent + '.' + name &&
-      (row.status === 'existing' || row.status === (dryRun ? 'missing' : 'created')) &&
-      (row.warning === undefined || typeof row.warning === 'string');
-  })) throw new AppError('INVALID_RESPONSE', 'Studio 结构回执异常，请检查项目后再操作。');
+  if (
+    !Array.isArray(rows) ||
+    rows.length !== rules.length ||
+    !rules.every(([parent, name], i) => {
+      const row = rows[i];
+      return (
+        row?.path === parent + '.' + name &&
+        (row.status === 'existing' || row.status === (dryRun ? 'missing' : 'created')) &&
+        (row.warning === undefined || typeof row.warning === 'string')
+      );
+    })
+  )
+    throw new AppError('INVALID_RESPONSE', 'Studio 结构回执异常，请检查项目后再操作。');
   return rows as Row[];
 }
 
-export async function ensureStudioStructure(placeId: string, dryRun = false, signal = new AbortController().signal) {
-  const items = await withCommunityEdit(id(placeId), signal, execute => ensureStructure(execute, dryRun), { allowPlay: true });
-  return { placeId, dryRun, items };
+export async function ensureStudioStructure(
+  placeId: string,
+  dryRun = false,
+  signal = new AbortController().signal,
+  home?: string,
+) {
+  return withCommunityEdit(id(placeId), signal, async (execute) => {
+    const items = await ensureStructure(execute, true);
+    const names = vendorRegistry.filter((p) => p.default).map((p) => p.name);
+    const preview = await syncVendor(execute, placeId, names, { dryRun: true });
+    if (dryRun || preview.blocked) return { placeId, dryRun, items, ...preview };
+    const created = await ensureStructure(execute, false);
+    const result = await syncVendor(execute, placeId, names, { home });
+    return { placeId, dryRun, items: created, ...result };
+  }, { allowPlay: true });
 }

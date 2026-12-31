@@ -46,6 +46,6 @@ test('game-devproduct points to project modules and the CLI without hardcoded ID
   const result = execFileSync(process.execPath,['dist/cli/main.js','--json','game-devproduct'],{encoding:'utf8'});
   const {data}=JSON.parse(result);
   assert.deepEqual(Object.keys(data),['agentInstruction']);
-  for (const rule of ['项目已有的开发者产品模块','禁止硬编码 ProductId','商品 Key','rbx devproduct --help'])
+  for (const rule of ['rbx vendor ensure Monetization','禁止硬编码 ProductId','商品 Key','rbx devproduct','PurchaseId'])
     assert.ok(data.agentInstruction.includes(rule));
 });

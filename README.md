@@ -2,6 +2,10 @@
 
 用 `rbx` 在终端管理 Roblox 游戏。把发版、存档维护和本地化等重复操作写成命令，方便在多个游戏之间复用。
 
+## Studio 模块
+
+`rbx studio ensure --place 123` 初始化项目并安装默认 Monetization。用 `rbx vendor list --place 123` 查状态，`rbx vendor ensure Monetization --place 123 --dry-run` 预览修复，去掉 `--dry-run` 执行。
+
 ## 🛠️ 能做什么
 
 - 🎮 **管理游戏和服务器** · 扫描并缓存游戏目录，查看服务器状态、按宇宙或指定 Place 重启旧服、调整 Place 人数上限。

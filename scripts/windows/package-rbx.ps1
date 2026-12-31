@@ -15,6 +15,7 @@ try {
     foreach ($path in @('dist', 'package.json', 'package-lock.json', 'scripts/windows/rbx-launcher.cjs', 'scripts/windows/install-rbx.mjs')) {
         Copy-Item -LiteralPath (Join-Path $repo $path) -Destination $stage -Recurse
     }
+    if (!(Test-Path -LiteralPath (Join-Path $stage 'dist/vendor/packages'))) { throw 'Missing Vendor packages. Run npm run build.' }
     & (Join-Path $PSScriptRoot 'build-audio.ps1') -OutputDirectory (Join-Path $stage 'dist/audio/viewer')
     & (Join-Path $PSScriptRoot 'build-studio-guard.ps1') -OutputDirectory (Join-Path $stage 'dist/studio')
     if ($RequireFeedback) {

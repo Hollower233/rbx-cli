@@ -113,3 +113,5 @@ export * from './devproducts/table.js';
 export { readStudioTable, writeStudioTable, tableSource, type TableSnapshot as StudioTableSnapshot } from './studio/table.js';
 export { withCommunityEdit, type ExecuteEdit } from './studio/community-mcp.js';
 export { ensureStudioStructure } from './studio/ensure.js';
+
+export { listVendor, ensureVendor, type VendorOptions } from './vendor/ensure.js';

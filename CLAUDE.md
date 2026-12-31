@@ -188,6 +188,11 @@
 - `servers status --universe <ID>` 通过只读重启影响预估接口汇总活跃服务器和预计受影响的旧服。
 - 离线验证：`tests/server-restart.test.ts`。
 
+## Vendor 标准库
+
+- 新增包用第三方 MCP 导出 Package Folder（Module、Documentation 两个 ModuleScript）到 `src/vendor/packages/<名称>.rbxm`，在 `src/vendor/registry.ts` 登记版本、默认安装、依赖及 SHA-256。只收录无额外属性或标签的 Folder 和 ModuleScript 树，不依赖具体游戏业务。文档仅写完成任务所需的 API、示例和易错点。
+- `npm run build` 校验并分发。CLI `vendor list/ensure`，SDK `listVendor/ensureVendor`。studio ensure 同步默认包，项目指南仅初始化标题。版本和逐节点内容摘要用 VendorCliVersion、VendorCliHash。离线测试见 tests/vendor.test.ts。
+
 ## Roblox 开发指引
 
 游戏项目的本地 AGENTS.md 仅记录 Place ID 和使用 roblox-dev skill 的指令。Agent 按 Place ID 连接 Studio，在 ServerStorage 的「项目文档」中维护上下文，项目结构缺失时运行 `rbx studio ensure --place <PlaceId>`。

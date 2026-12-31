@@ -831,11 +831,20 @@ Windows 正式安装版由当前用户的常驻进程承载 Studio 检测。升�
 
 `rbx studio ensure --place 123 [--dry-run]` 在指定 Place 唯一的第三方 MCP Edit 会话中补齐缺失对象。预览只检查。无需云端凭证，不保存、不发布、不登记改动记录。
 
-- ServerStorage 下的项目文档文件夹及其子项「项目指南」（ModuleScript 模板）、「第三方模块」和「改动记录」（Folder）。
+- ServerStorage 下的项目文档文件夹及其子项「项目指南」（仅含标题的 Markdown 长字符串）、「第三方模块」和「改动记录」（Folder）。
 - ReplicatedStorage 下的 Vendor（Folder）和 DevProducts（ModuleScript，初始返回空表）。
 - LocalizationService 下的 GameTranslations（LocalizationTable，源语言 en-us）。
 
 重名或类型冲突在创建前报错。已有对象保持原样，DevProducts 源码为空或源语言不符时警告并退出 3。JSON 的 data.items 按路径返回 existing、missing（预览）或 created（已创建）。如写入中断，先用 --dry-run 核对。
+
+## Vendor 模块
+
+- 初始化项目用 `rbx studio ensure --place 123`，同时维护默认模块 Monetization。已有项目指南和商品配置保留。
+- 查内置目录用 `rbx vendor list`，加 `--place 123` 对比项目状态。
+- 安装、更新或修复用 `rbx vendor ensure Monetization --place 123`。把模块名换成 `--all` 只维护已托管模块。加 `--dry-run` 预览。
+
+全局 `--json` 的 `data.modules` 返回模块清单。项目状态包括 missing、incomplete、current、outdated、unmanaged。内容相同的手动安装可接管。conflict 或 newer 阻止该批写入，ensure 退出 3。写后返回 installed、updated、adopted 或 repaired。
+更新会替换模块和文档树。变更已有模块前将路径、类型、源码和版本信息备份到应用数据目录 vendor-backups/<PlaceId>/，路径见 backup。中断后先查状态，按备份人工恢复。仅操作 Edit，不保存或发布。
 
 ## Studio 游戏视口截图
 
